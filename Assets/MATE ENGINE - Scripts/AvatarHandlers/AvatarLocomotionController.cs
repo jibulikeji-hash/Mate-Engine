@@ -190,6 +190,9 @@ public sealed class AvatarLocomotionController : MonoBehaviour
         _dir = _voiceDir;
         _walking = true;
         _remainingPixels = 100000f;
+        _voiceWindowSeeded = false;
+        _voiceMoveOp = null;
+        _voiceIssuedX = int.MinValue;
         ResolveAnimatorSmart(true);
         return ApplyVoiceAnim() > 0;
     }
@@ -217,26 +220,89 @@ public sealed class AvatarLocomotionController : MonoBehaviour
     }
 
     bool _uniWinUnavailable;
-    bool _loggedSystemMove;
-    float _systemCarry;
+    bool _voiceWindowSeeded;
+    float _voiceWindowX;
+    float _voiceWindowY;
+    AsyncOperation _voiceMoveOp;
+    int _voiceIssuedX = int.MinValue;
 
     void MoveVoiceWindow()
     {
-        float delta = Mathf.Max(0f, WindowSpeed) * 100f * _speedScale * Time.unscaledDeltaTime * _voiceDir;
-        if (Mathf.Abs(delta) < 0.01f) return;
-        if (TryMoveByUniWin(delta)) return;
+        SeedVoiceWindow();
+        if (!TryGetVoiceBounds(out float minX, out float maxX)) return;
+
+        float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+        float delta = Mathf.Max(0f, WindowSpeed) * 100f * _speedScale * dt * _voiceDir;
+        float next = Mathf.Clamp(_voiceWindowX + delta, minX, maxX);
+        bool atEdge = Mathf.Abs(delta) > 0.01f && Mathf.Abs(next - _voiceWindowX) <= 0.01f;
+        _voiceWindowX = next;
+        if (atEdge)
+        {
+            UnityEngine.Debug.Log("[XiaozhiWalk] window stopped at edge x=" + Mathf.RoundToInt(_voiceWindowX) + " dir=" + _voiceDir);
+            VoiceHalt();
+            return;
+        }
+
+        int x = Mathf.RoundToInt(_voiceWindowX);
+        int y = Mathf.RoundToInt(_voiceWindowY);
+        if (TryMoveByUniWinTo(x, y)) return;
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        if (TryVoiceSetWindowPos(x, y)) return;
+#elif UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+        if (TryMoveByX11(x, y)) return;
+#endif
+        MoveByScreenWhenIdle(x, y);
+    }
+
+    void SeedVoiceWindow()
+    {
+        if (_voiceWindowSeeded) return;
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         if (_hwnd == IntPtr.Zero) CacheWindowHandle();
-        if (_hwnd != IntPtr.Zero)
+        if (_hwnd != IntPtr.Zero && GetWindowRect(_hwnd, out RECT rect))
         {
-            StepWalk();
+            _voiceWindowX = rect.Left;
+            _voiceWindowY = rect.Top;
+            _voiceWindowSeeded = true;
+            _voiceIssuedX = int.MinValue;
             return;
         }
 #endif
-        MoveBySystemWindow(delta);
+        var pos = Screen.mainWindowPosition;
+        _voiceWindowX = pos.x;
+        _voiceWindowY = pos.y;
+        _voiceWindowSeeded = true;
+        _voiceIssuedX = int.MinValue;
     }
 
-    bool TryMoveByUniWin(float deltaX)
+    bool TryGetVoiceBounds(out float minX, out float maxX)
+    {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        if (_hwnd == IntPtr.Zero) CacheWindowHandle();
+        if (_hwnd != IntPtr.Zero && GetWindowRect(_hwnd, out RECT rect))
+        {
+            int width = Mathf.Max(1, rect.Right - rect.Left);
+            int left;
+            int right;
+            if (!TryGetMonitorBounds(_hwnd, out left, out right))
+            {
+                left = GetSystemMetrics(SM_XVIRTUALSCREEN);
+                right = left + GetSystemMetrics(SM_CXVIRTUALSCREEN);
+            }
+            minX = left;
+            maxX = right - width;
+            if (maxX < minX) maxX = minX;
+            return true;
+        }
+#endif
+        var area = Screen.mainWindowDisplayInfo.workArea;
+        minX = area.xMin;
+        maxX = area.xMax - Screen.width;
+        if (maxX < minX) maxX = minX;
+        return true;
+    }
+
+    bool TryMoveByUniWinTo(int x, int y)
     {
         if (_uniWinUnavailable) return false;
         try
@@ -244,11 +310,10 @@ public sealed class AvatarLocomotionController : MonoBehaviour
             var uni = Kirurobo.UniWindowController.current;
             if (uni == null) return false;
             if (uni.shouldFitMonitor || uni.isZoomed) return true;
-            var wp = uni.windowPosition;
-            float before = wp.x;
-            wp.x += deltaX;
-            uni.windowPosition = wp;
-            if (Mathf.Abs(deltaX) >= 1f && Mathf.Abs(uni.windowPosition.x - before) < 0.5f)
+            float before = uni.windowPosition.x;
+            uni.windowPosition = new Vector2(x, y);
+            float after = uni.windowPosition.x;
+            if (Mathf.Abs(after - x) > 1.5f && Mathf.Abs(after - before) < 0.5f)
                 return false;
             return true;
         }
@@ -264,28 +329,132 @@ public sealed class AvatarLocomotionController : MonoBehaviour
         }
     }
 
-    void MoveBySystemWindow(float deltaX)
+    bool TryVoiceSetWindowPos(int x, int y)
     {
-        _systemCarry += deltaX;
-        int step = _systemCarry > 0f ? Mathf.FloorToInt(_systemCarry) : Mathf.CeilToInt(_systemCarry);
-        if (step == 0) return;
-        _systemCarry -= step;
+        if (_hwnd == IntPtr.Zero) CacheWindowHandle();
+        if (_hwnd == IntPtr.Zero) return false;
+        return SetWindowPos(_hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
 
-        var pos = Screen.mainWindowPosition;
-        pos.x += step;
-        var display = Screen.mainWindowDisplayInfo;
-        int minX = display.workArea.xMin;
-        int maxX = display.workArea.xMax - Screen.width;
-        if (maxX < minX) maxX = minX;
-        int minY = display.workArea.yMin;
-        int maxY = display.workArea.yMax - Screen.height;
-        if (maxY < minY) maxY = minY;
-        pos.x = Mathf.Clamp(pos.x, minX, maxX);
-        pos.y = Mathf.Clamp(pos.y, minY, maxY);
-        Screen.MoveMainWindowTo(display, pos);
-        if (_loggedSystemMove) return;
-        _loggedSystemMove = true;
-        UnityEngine.Debug.Log("[XiaozhiWalk] LibUniWinC unavailable. Moving the window with Screen.MoveMainWindowTo. x=" + pos.x);
+#if UNITY_STANDALONE_LINUX || UNITY_EDITOR_LINUX
+    static IntPtr _xDisplay;
+    static IntPtr _xWindow;
+    static IntPtr _xPidAtom;
+    static bool _xFailed;
+    static bool _xLogged;
+
+    [DllImport("libX11.so.6")] static extern IntPtr XOpenDisplay(IntPtr display);
+    [DllImport("libX11.so.6")] static extern int XMoveWindow(IntPtr display, IntPtr w, int x, int y);
+    [DllImport("libX11.so.6")] static extern int XFlush(IntPtr display);
+    [DllImport("libX11.so.6")] static extern IntPtr XDefaultRootWindow(IntPtr display);
+    [DllImport("libX11.so.6")] static extern int XQueryTree(IntPtr display, IntPtr w, out IntPtr rootReturn, out IntPtr parentReturn, out IntPtr childrenReturn, out uint childCount);
+    [DllImport("libX11.so.6")] static extern int XFree(IntPtr data);
+    [DllImport("libX11.so.6")] static extern IntPtr XInternAtom(IntPtr display, string name, int onlyIfExists);
+    [DllImport("libX11.so.6")] static extern int XGetWindowProperty(IntPtr display, IntPtr w, IntPtr property, long longOffset, long longLength, bool delete, IntPtr reqType, out IntPtr actualType, out int actualFormat, out long itemCount, out long bytesAfter, out IntPtr prop);
+    [DllImport("libX11.so.6")] static extern int XGetGeometry(IntPtr display, IntPtr w, out IntPtr root, out int x, out int y, out uint width, out uint height, out uint border, out uint depth);
+
+    bool TryMoveByX11(int x, int y)
+    {
+        if (_xFailed) return false;
+        try
+        {
+            if (_xDisplay == IntPtr.Zero)
+                _xDisplay = XOpenDisplay(IntPtr.Zero);
+            if (_xDisplay == IntPtr.Zero)
+            {
+                _xFailed = true;
+                return false;
+            }
+            if (_xWindow == IntPtr.Zero)
+                _xWindow = FindTopLevelForPid(_xDisplay, Process.GetCurrentProcess().Id);
+            if (_xWindow == IntPtr.Zero) return false;
+            XMoveWindow(_xDisplay, _xWindow, x, y);
+            XFlush(_xDisplay);
+            if (!_xLogged)
+            {
+                _xLogged = true;
+                UnityEngine.Debug.Log("[XiaozhiWalk] window X11 x=" + x);
+            }
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            _xFailed = true;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            _xFailed = true;
+            return false;
+        }
+    }
+
+    static IntPtr FindTopLevelForPid(IntPtr display, int pid)
+    {
+        IntPtr root = XDefaultRootWindow(display);
+        if (XQueryTree(display, root, out _, out _, out IntPtr children, out uint count) == 0)
+            return IntPtr.Zero;
+        IntPtr best = IntPtr.Zero;
+        long bestArea = 0;
+        try
+        {
+            for (uint i = 0; i < count; i++)
+            {
+                IntPtr child = Marshal.ReadIntPtr(children, (int)i * IntPtr.Size);
+                if (!ContainsPid(display, child, pid, 0)) continue;
+                if (XGetGeometry(display, child, out _, out _, out _, out uint w, out uint h, out _, out _) == 0) continue;
+                long area = (long)w * h;
+                if (area <= bestArea) continue;
+                bestArea = area;
+                best = child;
+            }
+        }
+        finally
+        {
+            if (children != IntPtr.Zero) XFree(children);
+        }
+        return best;
+    }
+
+    static bool ContainsPid(IntPtr display, IntPtr window, int pid, int depth)
+    {
+        if (ReadNetWmPid(display, window) == pid) return true;
+        if (depth >= 4) return false;
+        if (XQueryTree(display, window, out _, out _, out IntPtr children, out uint count) == 0) return false;
+        try
+        {
+            for (uint i = 0; i < count; i++)
+            {
+                IntPtr child = Marshal.ReadIntPtr(children, (int)i * IntPtr.Size);
+                if (ContainsPid(display, child, pid, depth + 1)) return true;
+            }
+        }
+        finally
+        {
+            if (children != IntPtr.Zero) XFree(children);
+        }
+        return false;
+    }
+
+    static int ReadNetWmPid(IntPtr display, IntPtr window)
+    {
+        if (_xPidAtom == IntPtr.Zero)
+            _xPidAtom = XInternAtom(display, "_NET_WM_PID", 0);
+        if (_xPidAtom == IntPtr.Zero) return 0;
+        int status = XGetWindowProperty(display, window, _xPidAtom, 0, 1, false, IntPtr.Zero, out _, out _, out long count, out _, out IntPtr prop);
+        if (status != 0 || count < 1 || prop == IntPtr.Zero) return 0;
+        int value = Marshal.ReadInt32(prop);
+        XFree(prop);
+        return value;
+    }
+#endif
+
+    void MoveByScreenWhenIdle(int x, int y)
+    {
+        if (_voiceMoveOp != null && !_voiceMoveOp.isDone) return;
+        if (x == _voiceIssuedX) return;
+        _voiceIssuedX = x;
+        _voiceMoveOp = Screen.MoveMainWindowTo(Screen.mainWindowDisplayInfo, new Vector2Int(x, y));
     }
 
     int ApplyVoiceAnim()
