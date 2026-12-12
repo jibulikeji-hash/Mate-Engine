@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using UnityEngine;
@@ -125,6 +126,14 @@ public sealed class AvatarLocomotionController : MonoBehaviour
 
     int _forcedNextDir;
 
+    bool _voiceActive;
+    int _voiceDir;
+    bool _voiceRun;
+    bool _voiceMovesWindow;
+    float _speedScale = 1f;
+    const float RunMultiplier = 2.2f;
+    const string SpeedParam = "LocomotionSpeed";
+
     bool _wasBaseIdle;
 
     static readonly Vector3[] _boundsCorners = new Vector3[8];
@@ -139,8 +148,160 @@ public sealed class AvatarLocomotionController : MonoBehaviour
         _wasBaseIdle = true;
     }
 
+    public int VoiceDirection => _voiceDir;
+
+    public static int VoiceMoveAll(int dir, bool run)
+    {
+        var list = LiveControllers();
+        if (list.Count == 0)
+        {
+            var go = new GameObject(nameof(AvatarLocomotionController));
+            DontDestroyOnLoad(go);
+            var created = go.AddComponent<AvatarLocomotionController>();
+            created.EnableLocomotion = false;
+            created.DrawBlockingDebug = false;
+            list.Add(created);
+        }
+
+        int resolved = 0;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (!list[i].VoiceMove(dir, run, i == 0)) continue;
+            resolved = list[i].VoiceDirection;
+        }
+        return resolved;
+    }
+
+    public static void VoiceHaltAll()
+    {
+        var list = LiveControllers();
+        for (int i = 0; i < list.Count; i++)
+            list[i].VoiceHalt();
+    }
+
+    public bool VoiceMove(int dir, bool run, bool moveWindow)
+    {
+        if (dir == 0) dir = _voiceDir != 0 ? _voiceDir : 1;
+        _voiceDir = dir < 0 ? -1 : 1;
+        _voiceRun = run;
+        _voiceMovesWindow = moveWindow;
+        _speedScale = run ? RunMultiplier : 1f;
+        _voiceActive = true;
+        _dir = _voiceDir;
+        _walking = true;
+        _remainingPixels = 100000f;
+        ResolveAnimatorSmart(true);
+        return ApplyVoiceAnim() > 0;
+    }
+
+    public void VoiceHalt()
+    {
+        _voiceActive = false;
+        _voiceRun = false;
+        _voiceMovesWindow = false;
+        _speedScale = 1f;
+        StopWalking();
+        SetWalkBools(false, false, 1f);
+    }
+
+    void TickVoice()
+    {
+        ResolveAnimatorSmart(false);
+        ApplyVoiceAnim();
+        if (!_voiceMovesWindow) return;
+        _walking = true;
+        _dir = _voiceDir;
+        _speedScale = _voiceRun ? RunMultiplier : 1f;
+        if (_remainingPixels < 1000f) _remainingPixels = 100000f;
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        if (_hwnd == IntPtr.Zero) CacheWindowHandle();
+        if (_hwnd != IntPtr.Zero)
+        {
+            StepWalk();
+            return;
+        }
+#endif
+        MoveByUniWindow();
+    }
+
+    void MoveByUniWindow()
+    {
+        var uni = Kirurobo.UniWindowController.current;
+        if (uni == null || uni.shouldFitMonitor || uni.isZoomed) return;
+        float speed = Mathf.Max(0f, WindowSpeed) * 100f * _speedScale;
+        var wp = uni.windowPosition;
+        wp.x += speed * Time.unscaledDeltaTime * _voiceDir;
+        uni.windowPosition = wp;
+    }
+
+    int ApplyVoiceAnim()
+    {
+        return SetWalkBools(_voiceDir < 0, _voiceDir > 0, _voiceRun ? RunMultiplier : 1f);
+    }
+
+    int SetWalkBools(bool left, bool right, float speed)
+    {
+        int n = 0;
+        var avatars = Resources.FindObjectsOfTypeAll<AvatarAnimatorController>();
+        for (int i = 0; i < avatars.Length; i++)
+        {
+            var avatar = avatars[i];
+            if (!IsLive(avatar)) continue;
+            var animator = avatar.animator != null ? avatar.animator : avatar.GetComponent<Animator>();
+            if (animator == null) continue;
+            animator.SetBool(WalkLeftParam, left);
+            animator.SetBool(WalkRightParam, right);
+            SetLocomotionSpeed(animator, speed);
+            if (Animator == null) Animator = animator;
+            n++;
+        }
+        if (n == 0 && Animator != null)
+        {
+            Animator.SetBool(WalkLeftParam, left);
+            Animator.SetBool(WalkRightParam, right);
+            SetLocomotionSpeed(Animator, speed);
+            n = 1;
+        }
+        return n;
+    }
+
+    static void SetLocomotionSpeed(Animator animator, float speed)
+    {
+        if (animator == null) return;
+        var parameters = animator.parameters;
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            if (parameters[i].type != AnimatorControllerParameterType.Float) continue;
+            if (parameters[i].name != SpeedParam) continue;
+            animator.SetFloat(SpeedParam, speed);
+            return;
+        }
+    }
+
+    static List<AvatarLocomotionController> LiveControllers()
+    {
+        var list = new List<AvatarLocomotionController>();
+        var all = Resources.FindObjectsOfTypeAll<AvatarLocomotionController>();
+        for (int i = 0; i < all.Length; i++)
+            if (IsLive(all[i])) list.Add(all[i]);
+        return list;
+    }
+
+    static bool IsLive(Component component)
+    {
+        if (component == null) return false;
+        if (!component.gameObject.scene.IsValid()) return false;
+        if (component.hideFlags == HideFlags.HideInHierarchy) return false;
+        return true;
+    }
+
     void Update()
     {
+        if (_voiceActive)
+        {
+            TickVoice();
+            return;
+        }
 #if !(UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
         return;
 #else
@@ -476,7 +637,7 @@ public sealed class AvatarLocomotionController : MonoBehaviour
             maxX = maxWinX;
         }
 
-        float speedPxPerSecond = Mathf.Max(0f, WindowSpeed) * 100f;
+        float speedPxPerSecond = Mathf.Max(0f, WindowSpeed) * 100f * Mathf.Max(0.01f, _speedScale);
         if (speedPxPerSecond <= 0.01f)
         {
             EndWalk();
@@ -503,12 +664,15 @@ public sealed class AvatarLocomotionController : MonoBehaviour
 
         if (actualMoved <= 0)
         {
-            _remainingPixels = 0f;
-            _forcedNextDir = -_dir;
+            _remainingPixels = _voiceActive ? 100000f : 0f;
+            if (!_voiceActive) _forcedNextDir = -_dir;
         }
 
         if (_remainingPixels <= 0.01f)
-            EndWalk();
+        {
+            if (_voiceActive) _remainingPixels = 100000f;
+            else EndWalk();
+        }
     }
 
     void EndWalk()

@@ -68,7 +68,7 @@ public class MateExtraSettings : MonoBehaviour
         var open = CreateButton(parent, "动作 / 小智", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -12f), new Vector2(150f, 36f));
         open.onClick.AddListener(TogglePanel);
 
-        panel = CreateRect("MateExtraPanel", parent, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -56f), new Vector2(440f, 640f));
+        panel = CreateRect("MateExtraPanel", parent, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -56f), new Vector2(440f, 700f));
         var panelImage = panel.AddComponent<Image>();
         panelImage.color = new Color(0.08f, 0.09f, 0.12f, 0.94f);
         panel.SetActive(false);
@@ -115,6 +115,7 @@ public class MateExtraSettings : MonoBehaviour
 
         AddLabel(layoutGo.transform, "小智 AI（WebSocket）。打开开关后按住 V 说话，松开即发送。回话会出声，并让角色张嘴。");
         AddLabel(layoutGo.transform, "语音动作：说「跳舞」开始跳舞，「待机」或「站好」回到站立，「停止」或「停下」停掉当前动作。");
+        AddLabel(layoutGo.transform, "说「左走」或「向左」向左走，「右走」或「向右」向右走，「跑步」就沿着当前方向跑；还没走过就向右跑。");
         xiaozhiToggle = CreateToggle(layoutGo.transform, "用小智回答聊天");
         xiaozhiToggle.onValueChanged.AddListener(OnXiaozhiToggled);
         urlField = CreateField(layoutGo.transform, "服务地址 ws:// 或 wss://");

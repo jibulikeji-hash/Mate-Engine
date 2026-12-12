@@ -633,7 +633,7 @@ public static class XiaozhiMotion
     static readonly string[] IdlePhrases = { "待机", "站好", "休息", "发呆" };
     static readonly string[] DancePhrases = { "跳个舞", "跳舞", "舞蹈" };
 
-    public enum Kind { None, Dance, Idle, Stop }
+    public enum Kind { None, Dance, Idle, Stop, WalkLeft, WalkRight, RunLeft, RunRight, Run }
 
     public static Kind Match(string heard)
     {
@@ -642,6 +642,24 @@ public static class XiaozhiMotion
         if (Has(text, StopPhrases)) return Kind.Stop;
         if (Has(text, IdlePhrases)) return Kind.Idle;
         if (Has(text, DancePhrases)) return Kind.Dance;
+
+        bool run = text.Contains("跑");
+        int leftAt = FirstIndex(text, "向左", "左走", "往左");
+        int rightAt = FirstIndex(text, "向右", "右走", "往右");
+        if (leftAt < 0 && text.Contains("左") && (text.Contains("走") || run)) leftAt = text.IndexOf("左", StringComparison.Ordinal);
+        if (rightAt < 0 && text.Contains("右") && (text.Contains("走") || run)) rightAt = text.IndexOf("右", StringComparison.Ordinal);
+        bool left = leftAt >= 0;
+        bool right = rightAt >= 0;
+        if (left && right)
+        {
+            if (leftAt <= rightAt) right = false;
+            else left = false;
+        }
+        if (run && left) return Kind.RunLeft;
+        if (run && right) return Kind.RunRight;
+        if (run) return Kind.Run;
+        if (left) return Kind.WalkLeft;
+        if (right) return Kind.WalkRight;
         return Kind.None;
     }
 
@@ -650,7 +668,10 @@ public static class XiaozhiMotion
         string shown = string.IsNullOrWhiteSpace(heard) ? "" : heard.Trim();
         Kind kind = Match(shown);
         if (kind == Kind.None)
-            return "听到「" + shown + "」。没有对应动作。可以说：跳舞、待机、停止。";
+            return "听到「" + shown + "」。没有对应动作。可以说：跳舞、待机、停止、左走、右走、跑步。";
+
+        if (kind == Kind.WalkLeft || kind == Kind.WalkRight || kind == Kind.Run || kind == Kind.RunLeft || kind == Kind.RunRight)
+            return ApplyLocomotion(shown, kind);
 
         int moved = 0;
         var avatars = Resources.FindObjectsOfTypeAll<AvatarAnimatorController>();
@@ -664,6 +685,8 @@ public static class XiaozhiMotion
 
         if (moved == 0)
             return "听到「" + shown + "」。场景里没有找到角色，动作没有执行。";
+
+        AvatarLocomotionController.VoiceHaltAll();
 
         int stoppedPacks = 0;
         var dances = Resources.FindObjectsOfTypeAll<CustomDancePlayer.AvatarDanceHandler>();
@@ -686,6 +709,57 @@ public static class XiaozhiMotion
         return stoppedPacks > 0
             ? "听到「" + shown + "」。角色已停止，并停掉正在播放的舞蹈包。"
             : "听到「" + shown + "」。角色已停止。";
+    }
+
+    static string ApplyLocomotion(string shown, Kind kind)
+    {
+        int moved = 0;
+        var avatars = Resources.FindObjectsOfTypeAll<AvatarAnimatorController>();
+        for (int i = 0; i < avatars.Length; i++)
+        {
+            var avatar = avatars[i];
+            if (!InScene(avatar)) continue;
+            if (avatar.VoiceIdle()) moved++;
+        }
+        if (moved == 0)
+            return "听到「" + shown + "」。场景里没有找到角色，动作没有执行。";
+
+        int stoppedPacks = StopDancePacks();
+        bool run = kind == Kind.Run || kind == Kind.RunLeft || kind == Kind.RunRight;
+        int dir = kind == Kind.WalkLeft || kind == Kind.RunLeft ? -1 : kind == Kind.WalkRight || kind == Kind.RunRight ? 1 : 0;
+        int resolved = AvatarLocomotionController.VoiceMoveAll(dir, run);
+        if (resolved == 0)
+            return "听到「" + shown + "」。场景里没有找到角色，动作没有执行。";
+
+        string way = resolved < 0 ? "向左" : "向右";
+        string action = run ? "跑" : "走";
+        string pack = stoppedPacks > 0 ? "，并停掉正在播放的舞蹈包" : "";
+        return "听到「" + shown + "」。角色" + way + action + pack + "。";
+    }
+
+    static int StopDancePacks()
+    {
+        int stoppedPacks = 0;
+        var dances = Resources.FindObjectsOfTypeAll<CustomDancePlayer.AvatarDanceHandler>();
+        for (int i = 0; i < dances.Length; i++)
+        {
+            var dance = dances[i];
+            if (!InScene(dance) || !dance.IsPlaying) continue;
+            dance.StopPlay();
+            stoppedPacks++;
+        }
+        return stoppedPacks;
+    }
+
+    static int FirstIndex(string text, params string[] phrases)
+    {
+        int best = -1;
+        for (int i = 0; i < phrases.Length; i++)
+        {
+            int at = text.IndexOf(phrases[i], StringComparison.Ordinal);
+            if (at >= 0 && (best < 0 || at < best)) best = at;
+        }
+        return best;
     }
 
     static bool Has(string text, string[] phrases)
