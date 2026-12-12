@@ -13,4 +13,10 @@ public class FixedPosition : MonoBehaviour
     {
         transform.position = fixedPosition;
     }
+
+    public void Place(Vector3 position)
+    {
+        fixedPosition = position;
+        transform.position = position;
+    }
 }

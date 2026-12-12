@@ -216,7 +216,66 @@ public sealed class AvatarLocomotionController : MonoBehaviour
         _dir = _voiceDir;
         _speedScale = _voiceRun ? RunMultiplier : 1f;
         if (_remainingPixels < 1000f) _remainingPixels = 100000f;
+        float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
         MoveVoiceWindow();
+        if (_voiceActive) MovePetWithVoice(dt);
+    }
+
+    float _petOffset;
+    float _nextPetLog;
+    readonly Dictionary<int, Vector3> _petOrigin = new Dictionary<int, Vector3>();
+
+    void MovePetWithVoice(float dt)
+    {
+        var cam = Camera.main;
+        Vector3 axis = cam != null ? cam.transform.right : Vector3.right;
+        axis.y = 0f;
+        if (axis.sqrMagnitude < 0.0001f) axis = Vector3.right;
+        else axis.Normalize();
+
+        float delta = 0.28f * _speedScale * dt * _voiceDir;
+        _petOffset = Mathf.Clamp(_petOffset + delta, -0.7f, 0.7f);
+        Vector3 shift = axis * _petOffset;
+
+        var avatars = Resources.FindObjectsOfTypeAll<AvatarAnimatorController>();
+        AvatarAnimatorController logged = null;
+        for (int i = 0; i < avatars.Length; i++)
+        {
+            var avatar = avatars[i];
+            if (!IsLive(avatar) || !avatar.gameObject.activeInHierarchy) continue;
+            if (HasAvatarAncestor(avatar.transform)) continue;
+            int id = avatar.GetInstanceID();
+            if (!_petOrigin.ContainsKey(id))
+                _petOrigin[id] = avatar.transform.position;
+            Vector3 pos = _petOrigin[id] + shift;
+            var fix = avatar.GetComponent<FixedPosition>();
+            if (fix != null) fix.Place(pos);
+            else avatar.transform.position = pos;
+            logged = avatar;
+        }
+
+        if (logged == null || Time.unscaledTime < _nextPetLog) return;
+        _nextPetLog = Time.unscaledTime + 0.4f;
+        string pose = "idle";
+        var animator = logged.GetComponent<Animator>();
+        if (animator != null)
+        {
+            if (animator.GetBool(WalkLeftParam)) pose = "WalkLeft";
+            else if (animator.GetBool(WalkRightParam)) pose = "WalkRight";
+        }
+        var screen = cam != null ? cam.WorldToScreenPoint(logged.transform.position) : Vector3.zero;
+        UnityEngine.Debug.Log("[XiaozhiWalk] pet screen=" + screen.x.ToString("0") + " offset=" + _petOffset.ToString("0.00") + " pose=" + pose + " window=" + Mathf.RoundToInt(_voiceWindowX));
+    }
+
+    static bool HasAvatarAncestor(Transform transform)
+    {
+        var parent = transform.parent;
+        while (parent != null)
+        {
+            if (parent.GetComponent<AvatarAnimatorController>() != null) return true;
+            parent = parent.parent;
+        }
+        return false;
     }
 
     bool _uniWinUnavailable;
