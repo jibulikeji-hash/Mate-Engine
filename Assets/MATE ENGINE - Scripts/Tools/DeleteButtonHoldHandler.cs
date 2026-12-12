@@ -39,7 +39,7 @@ public class DeleteButtonHoldHandler : MonoBehaviour, IPointerDownHandler, IPoin
     private void UpdateButtonLabel()
     {
         if (labelText != null)
-            labelText.text = "Delete";
+            labelText.text = "删除";
     }
 
     private IEnumerator HoldToDelete()
@@ -97,12 +97,12 @@ public class DeleteButtonHoldHandler : MonoBehaviour, IPointerDownHandler, IPoin
                     menu.SendMessage("RemoveAvatar", entry, SendMessageOptions.DontRequireReceiver);
             }
 
-            if (labelText != null) labelText.text = "Deleted!";
+            if (labelText != null) labelText.text = "已删除";
             yield return new WaitForSeconds(1.0f);
         }
 
         if (!completed && labelText != null)
-            labelText.text = "Delete";
+            labelText.text = "删除";
 
         GetComponent<Button>().interactable = true;
         holdRoutine = null;

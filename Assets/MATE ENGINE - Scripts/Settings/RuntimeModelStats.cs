@@ -27,7 +27,7 @@ public class RuntimeModelStats : MonoBehaviour
         // Set version label once at startup
         if (buildVersionText != null)
         {
-            buildVersionText.text = "MEV: " + Application.version;
+            buildVersionText.text = "版本: " + Application.version;
         }
 
         RefreshNow(); // First check at startup
@@ -59,14 +59,14 @@ public class RuntimeModelStats : MonoBehaviour
 
         if (currentCustomModel == null)
         {
-            polyText.text = "Polys: -";
-            boneText.text = "Bones: -";
+            polyText.text = "面数: -";
+            boneText.text = "骨骼: -";
             vrmVersionText.text = "VRM: -";
             return;
         }
 
-        polyText.text = "Polys: " + GetPolyCount(currentCustomModel);
-        boneText.text = "Bones: " + (HasProperArmature(currentCustomModel) ? "Perfect" : "Failure");
+        polyText.text = "面数: " + GetPolyCount(currentCustomModel);
+        boneText.text = "骨骼: " + (HasProperArmature(currentCustomModel) ? "正常" : "异常");
         vrmVersionText.text = "VRM: " + GetVrmVersion(currentCustomModel);
     }
 

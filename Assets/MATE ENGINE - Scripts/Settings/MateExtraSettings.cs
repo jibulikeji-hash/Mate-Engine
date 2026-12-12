@@ -118,8 +118,8 @@ public class MateExtraSettings : MonoBehaviour
         xiaozhiToggle.onValueChanged.AddListener(OnXiaozhiToggled);
         urlField = CreateField(layoutGo.transform, "服务地址 ws:// 或 wss://");
         tokenField = CreateField(layoutGo.transform, "访问令牌，没有就留空");
-        deviceField = CreateField(layoutGo.transform, "Device-Id");
-        clientField = CreateField(layoutGo.transform, "Client-Id");
+        deviceField = CreateField(layoutGo.transform, "设备 ID");
+        clientField = CreateField(layoutGo.transform, "客户端 ID");
         urlField.onEndEdit.AddListener(_ => SaveXiaozhiFields());
         tokenField.onEndEdit.AddListener(_ => SaveXiaozhiFields());
         deviceField.onEndEdit.AddListener(_ => SaveXiaozhiFields());
@@ -197,7 +197,7 @@ public class MateExtraSettings : MonoBehaviour
         if (statusText == null) return;
         string live = XiaozhiClient.Instance != null ? XiaozhiClient.Instance.Status : "小智组件还没启动。";
         var dance = FindDance();
-        string folder = dance != null ? dance.ModsDirectoryPath : "(打开主场景后才能看到 Mods 目录)";
+        string folder = dance != null ? dance.ModsDirectoryPath : "(打开主场景后才能看到动作目录)";
         statusText.text = (string.IsNullOrEmpty(notice) ? "" : notice + "\n") + "动作目录：\n" + folder + "\n\n小智：" + live;
     }
 
@@ -209,7 +209,7 @@ public class MateExtraSettings : MonoBehaviour
         var dance = FindDance();
         if (dance == null)
         {
-            if (statusText != null) statusText.text = "场景里没有 AvatarDanceHandler，不能登记这些动作。";
+            if (statusText != null) statusText.text = "场景里没有舞蹈组件，不能登记这些动作。";
             return;
         }
         var notes = new List<string>();
@@ -284,7 +284,7 @@ public class MateExtraSettings : MonoBehaviour
                 if (handler == null) return;
                 handler.SetModEnabled(id, true);
                 if (!handler.PlayByTitle(id) && statusText != null)
-                    statusText.text = "没能播放 " + id + "。确认角色正在场景里，并且包里有 AnimationClip。";
+                    statusText.text = "没能播放 " + id + "。确认角色正在场景里，并且包里有动画。";
             });
         }
     }

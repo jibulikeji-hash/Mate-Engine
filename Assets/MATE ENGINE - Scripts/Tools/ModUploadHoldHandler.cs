@@ -21,8 +21,8 @@ public class ModUploadHoldHandler : MonoBehaviour, IPointerDownHandler, IPointer
     public AudioClip tickSound;
 
     [Header("Labels")]
-    public string fallbackUpload = "Upload";
-    public string fallbackUpdate = "Update";
+    public string fallbackUpload = "上传";
+    public string fallbackUpdate = "更新";
 
     [Header("Hold")]
     public float holdSeconds = 3f;
@@ -126,13 +126,13 @@ public class ModUploadHoldHandler : MonoBehaviour, IPointerDownHandler, IPointer
     void StartUpload()
     {
         ClearError();
-        if (modBtn == null || string.IsNullOrEmpty(modBtn.filePath)) { SetError("Missing file"); return; }
-        if (IsThumbnailMissingOrTooBig()) { SetError("Thumbnail required (≤2MB)"); return; }
+        if (modBtn == null || string.IsNullOrEmpty(modBtn.filePath)) { SetError("缺少文件"); return; }
+        if (IsThumbnailMissingOrTooBig()) { SetError("需要缩略图（不超过 2MB）"); return; }
 
         if (modBtn.progressBar == null && progressSlider != null) modBtn.progressBar = progressSlider;
 
         modBtn.UploadNow();   
-        SetLabel("Uploading");
+        SetLabel("正在上传");
     }
 
 

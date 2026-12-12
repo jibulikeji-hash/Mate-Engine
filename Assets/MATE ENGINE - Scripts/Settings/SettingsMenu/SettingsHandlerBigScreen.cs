@@ -194,7 +194,7 @@ public class SettingsHandlerBigScreen : MonoBehaviour
             presetSeconds = 300,
             running = false,
             targetUnix = 0,
-            text = "Timer"
+            text = "计时"
         };
         var d = SaveLoadHandler.Instance.data;
         if (d.timers == null) d.timers = new List<SaveLoadHandler.SettingsData.TimerEntry>();
@@ -312,7 +312,7 @@ public class SettingsHandlerBigScreen : MonoBehaviour
             hour = 7,
             minute = 0,
             daysMask = 0,
-            text = "Alarm",
+            text = "闹钟",
             lastTriggeredUnixMinute = 0
         };
         var d = SaveLoadHandler.Instance.data;

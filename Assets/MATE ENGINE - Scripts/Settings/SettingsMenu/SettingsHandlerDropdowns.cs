@@ -28,7 +28,7 @@ public class SettingsHandlerDropdowns : MonoBehaviour
         if (graphicsDropdown != null)
         {
             graphicsDropdown.ClearOptions();
-            graphicsDropdown.AddOptions(new List<string> { "ULTRA", "VERY HIGH", "HIGH", "NORMAL", "LOW" });
+            graphicsDropdown.AddOptions(new List<string> { "极致", "非常高", "高", "中", "低" });
             graphicsDropdown.onValueChanged.AddListener(OnGraphicsChanged);
         }
 

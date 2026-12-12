@@ -67,7 +67,7 @@ public class XiaozhiClient : MonoBehaviour
             action();
 
         if (pendingDone != null && replyDeadline > 0f && Time.unscaledTime > replyDeadline)
-            FinishReply("等待小智回复超时。WebSocket 没有在 45 秒内返回 tts stop。");
+            FinishReply("等待小智回复超时。45 秒内没有收到语音结束信号。");
     }
 
     public static bool IsEnabled()
@@ -197,7 +197,7 @@ public class XiaozhiClient : MonoBehaviour
                 {
                     voiceHeld = false;
                     Interlocked.Exchange(ref listenState, 0);
-                    Post(() => Status = "没有收到 hello，不能发送语音。请核对地址、Device-Id、Client-Id，云端还要 Bearer 令牌。");
+                    Post(() => Status = "没有收到握手回应，不能发送语音。请核对地址、设备 ID、客户端 ID，云端还要访问令牌。");
                     return;
                 }
             }
@@ -274,9 +274,9 @@ public class XiaozhiClient : MonoBehaviour
             Post(() =>
             {
                 if (ok)
-                    Status = "收到 hello。session_id=" + (sessionId ?? "(空)") + "。按住 V 可以把麦克风语音发给小智，回话会播放并驱动口型。";
+                    Status = "已连上。会话号=" + (sessionId ?? "(空)") + "。按住 V 可以把麦克风语音发给小智，回话会播放并驱动口型。";
                 else if (string.IsNullOrEmpty(Status) || Status.StartsWith("正在连接", StringComparison.Ordinal))
-                    Status = "WebSocket 已打开，但 8 秒内没有收到 type=hello。请核对地址、Protocol-Version、Device-Id、Client-Id，云端还要 Bearer 令牌。";
+                    Status = "连接已打开，但 8 秒内没有收到服务器的握手回应。请核对地址、设备 ID、客户端 ID，云端还要访问令牌。";
             });
         }
         catch (Exception e)
@@ -312,7 +312,7 @@ public class XiaozhiClient : MonoBehaviour
                 ["text"] = userText ?? ""
             };
             await SendJson(listen);
-            Post(() => Status = "文字已发送（listen state=detect）。等待服务器的 tts/llm 文本。");
+            Post(() => Status = "文字已发送。正在等待小智的回复。");
         }
         catch (Exception e)
         {
@@ -346,7 +346,7 @@ public class XiaozhiClient : MonoBehaviour
         var tokenSource = cts;
         await ws.ConnectAsync(new Uri(url), tokenSource.Token);
         _ = ReceiveLoop(ws, tokenSource.Token);
-        Post(() => Status = "WebSocket 已打开，正在发送 hello");
+        Post(() => Status = "连接已打开，正在打招呼");
     }
 
     async Task<bool> SendHelloAndWait()
@@ -373,7 +373,7 @@ public class XiaozhiClient : MonoBehaviour
     async Task SendJson(JObject payload)
     {
         if (socket == null || socket.State != WebSocketState.Open)
-            throw new IOException("WebSocket 未打开");
+            throw new IOException("连接未打开");
         byte[] bytes = Encoding.UTF8.GetBytes(payload.ToString(Newtonsoft.Json.Formatting.None));
         await socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cts.Token);
     }
@@ -408,7 +408,7 @@ public class XiaozhiClient : MonoBehaviour
                     if (OpusPackets == 1 || OpusPackets % 25 == 0)
                     {
                         int count = OpusPackets;
-                        Post(() => Status = "正在接收语音，已收到 " + count + " 个 Opus 包。");
+                        Post(() => Status = "正在接收语音，已收到 " + count + " 个语音包。");
                     }
                     continue;
                 }
@@ -440,7 +440,7 @@ public class XiaozhiClient : MonoBehaviour
         }
         catch
         {
-            Post(() => Status = "服务器返回的不是 JSON：" + Trim(text, 180));
+            Post(() => Status = "服务器返回的不是可读消息：" + Trim(text, 180));
             return;
         }
 
@@ -455,7 +455,7 @@ public class XiaozhiClient : MonoBehaviour
                 ServerSampleRate = rate;
             helloWait?.TrySetResult(true);
             int announced = ServerSampleRate;
-            string helloLine = "收到 hello。session_id=" + (sessionId ?? "(空)") + "，下行采样率 " + announced;
+            string helloLine = "已连上。会话号=" + (sessionId ?? "(空)") + "，下行采样率 " + announced;
             Debug.Log("[XiaozhiServer] " + helloLine);
             Post(() => Status = helloLine);
             return;
@@ -508,7 +508,7 @@ public class XiaozhiClient : MonoBehaviour
         if (type == "stt")
             return;
 
-        Post(() => Status = "收到未处理消息 type=" + type);
+        Post(() => Status = "收到未处理消息，类型=" + type);
     }
 
     void FinishReply(string error)

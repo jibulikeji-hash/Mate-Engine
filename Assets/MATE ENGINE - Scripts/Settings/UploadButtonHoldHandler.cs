@@ -24,9 +24,9 @@ public class UploadButtonHoldHandler : MonoBehaviour, IPointerDownHandler, IPoin
     public AudioClip tickSound;
     public AudioClip completeSound;
 
-    [SerializeField] private string fallbackUpload = "Upload";
-    [SerializeField] private string fallbackUpdate = "Update";
-    [SerializeField] private string fallbackPngMissing = "PNG Missing";
+    [SerializeField] private string fallbackUpload = "上传";
+    [SerializeField] private string fallbackUpdate = "更新";
+    [SerializeField] private string fallbackPngMissing = "缺少缩略图";
 
     private Coroutine holdRoutine;
     private bool isHolding = false;
@@ -66,7 +66,7 @@ public class UploadButtonHoldHandler : MonoBehaviour, IPointerDownHandler, IPoin
     {
         if (IsThumbnailMissing() || IsThumbnailTooBig())
         {
-            string[] paths = StandaloneFileBrowser.OpenFilePanel("Select PNG Thumbnail (Max 700KB)", "", new[] {
+            string[] paths = StandaloneFileBrowser.OpenFilePanel("选择 PNG 缩略图（最大 700KB）", "", new[] {
                 new ExtensionFilter("Image", "png")
             }, false);
 
@@ -77,7 +77,7 @@ public class UploadButtonHoldHandler : MonoBehaviour, IPointerDownHandler, IPoin
             {
                 if (errorText != null)
                 {
-                    SetErrorByKey("PNG_TOO_BIG", "PNG too big");
+                    SetErrorByKey("PNG_TOO_BIG", "PNG 太大");
                 }
                 return;
             }
@@ -225,7 +225,7 @@ public class UploadButtonHoldHandler : MonoBehaviour, IPointerDownHandler, IPoin
 
             if (SteamWorkshopHandler.Instance != null)
                 SteamWorkshopHandler.Instance.UploadToWorkshop(entry, progressSlider);
-            SetLabelImmediate("Uploaded");
+            SetLabelImmediate("已上传");
             yield return StartCoroutine(WaitForSteamIdAndRelabel(entry.filePath, 20f));
         }
 

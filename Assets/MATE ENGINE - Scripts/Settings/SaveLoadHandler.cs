@@ -145,7 +145,7 @@ public class SaveLoadHandler : MonoBehaviour
 
         public bool tutorialDone = false;
 
-        public string selectedLocaleCode = "en";
+        public string selectedLocaleCode = "zh";
         public bool enableIK = true;
 
         public int bigScreenScreenSaverTimeoutIndex = 0;

@@ -202,10 +202,10 @@ public class AvatarLibraryMenu : MonoBehaviour
 
         if (thumbnail != null && defaultAvatarThumbnail != null)
             thumbnail.texture = defaultAvatarThumbnail;
-        if (titleText != null) titleText.text = "Name: " + defaultAvatarDisplayName;
-        if (authorText != null) authorText.text = "Author: " + defaultAvatarAuthor;
-        if (versionText != null) versionText.text = "Version: " + defaultAvatarVersion;
-        if (fileTypeText != null) fileTypeText.text = "Format: " + defaultAvatarFileType;
+        if (titleText != null) titleText.text = "名称: " + defaultAvatarDisplayName;
+        if (authorText != null) authorText.text = "作者: " + defaultAvatarAuthor;
+        if (versionText != null) versionText.text = "版本: " + defaultAvatarVersion;
+        if (fileTypeText != null) fileTypeText.text = "格式: " + defaultAvatarFileType;
         if (polygonText != null && defaultAvatarPrefab != null)
         {
             int polyCount = 0;
@@ -213,7 +213,7 @@ public class AvatarLibraryMenu : MonoBehaviour
                 if (mesh.sharedMesh != null) polyCount += mesh.sharedMesh.triangles.Length / 3;
             foreach (var smr in defaultAvatarPrefab.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 if (smr.sharedMesh != null) polyCount += smr.sharedMesh.triangles.Length / 3;
-            polygonText.text = "Polygons: " + polyCount;
+            polygonText.text = "面数: " + polyCount;
         }
         loadButton.onClick.RemoveAllListeners();
         loadButton.onClick.AddListener(() => {
@@ -239,17 +239,17 @@ public class AvatarLibraryMenu : MonoBehaviour
         Button uploadButton = item.transform.Find("Upload")?.GetComponent<Button>();
         Slider uploadSlider = item.transform.Find("UploadBar")?.GetComponent<Slider>();
 
-        if (titleText != null) titleText.text = "Name: " + (!string.IsNullOrEmpty(dlc.displayName) ? dlc.displayName : dlc.prefab.name);
-        if (authorText != null) authorText.text = "Author: " + dlc.author;
-        if (versionText != null) versionText.text = "Version: " + dlc.version;
-        if (fileTypeText != null) fileTypeText.text = "Format: " + dlc.fileType;
+        if (titleText != null) titleText.text = "名称: " + (!string.IsNullOrEmpty(dlc.displayName) ? dlc.displayName : dlc.prefab.name);
+        if (authorText != null) authorText.text = "作者: " + dlc.author;
+        if (versionText != null) versionText.text = "版本: " + dlc.version;
+        if (fileTypeText != null) fileTypeText.text = "格式: " + dlc.fileType;
 
         int polyCount = 0;
         foreach (var mesh in dlc.prefab.GetComponentsInChildren<MeshFilter>(true))
             if (mesh.sharedMesh != null) polyCount += mesh.sharedMesh.triangles.Length / 3;
         foreach (var smr in dlc.prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             if (smr.sharedMesh != null) polyCount += smr.sharedMesh.triangles.Length / 3;
-        if (polygonText != null) polygonText.text = "Polygons: " + polyCount;
+        if (polygonText != null) polygonText.text = "面数: " + polyCount;
 
         if (thumbnail != null && dlc.thumbnail != null)
         {
@@ -292,11 +292,11 @@ public class AvatarLibraryMenu : MonoBehaviour
 
         }
 
-        if (titleText != null) titleText.text = "Name: " + entry.displayName;
-        if (authorText != null) authorText.text = "Author: " + entry.author;
-        if (versionText != null) versionText.text = "Version: " + entry.version;
-        if (fileTypeText != null) fileTypeText.text = "Format: " + entry.fileType;
-        if (polygonText != null) polygonText.text = "Polygons: " + entry.polygonCount;
+        if (titleText != null) titleText.text = "名称: " + entry.displayName;
+        if (authorText != null) authorText.text = "作者: " + entry.author;
+        if (versionText != null) versionText.text = "版本: " + entry.version;
+        if (fileTypeText != null) fileTypeText.text = "格式: " + entry.fileType;
+        if (polygonText != null) polygonText.text = "面数: " + entry.polygonCount;
 
         if (thumbnail != null && File.Exists(entry.thumbnailPath))
         {

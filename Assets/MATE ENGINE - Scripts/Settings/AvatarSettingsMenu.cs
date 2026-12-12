@@ -256,7 +256,7 @@ public class AvatarSettingsMenu : MonoBehaviour
         {
             graphicsDropdown.ClearOptions();
             graphicsDropdown.AddOptions(new List<string> {
-            "ULTRA", "VERY HIGH", "HIGH", "NORMAL", "LOW"
+            "极致", "非常高", "高", "中", "低"
         });
 
             graphicsDropdown.onValueChanged.AddListener((index) =>

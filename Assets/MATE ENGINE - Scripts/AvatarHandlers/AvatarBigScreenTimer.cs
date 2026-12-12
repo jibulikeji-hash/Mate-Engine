@@ -27,7 +27,7 @@ public class AvatarBigScreenTimer : MonoBehaviour
 
     [Header("Alarm Chat Bubble")]
     [TextArea(1, 3)]
-    public string alarmText = "Wake up! This is your alarm!";
+    public string alarmText = "起床了，这是你的闹钟。";
     public Transform chatContainer;
     public Sprite bubbleSprite;
     public Color bubbleColor = new Color32(255, 72, 38, 255);
@@ -109,7 +109,7 @@ public class AvatarBigScreenTimer : MonoBehaviour
 
             a.lastTriggeredUnixMinute = unixMin;
             SaveLoadHandler.Instance.SaveToDisk();
-            EnqueueOrTrigger(string.IsNullOrEmpty(a.text) ? "Alarm" : a.text);
+            EnqueueOrTrigger(string.IsNullOrEmpty(a.text) ? "闹钟" : a.text);
             inspectorEvent = "Alarm queued";
 
         }
@@ -130,7 +130,7 @@ public class AvatarBigScreenTimer : MonoBehaviour
         DateTime nextTime;
         var next = GetNextAlarm(out nextTime);
         inspectorTargetTime = next != null ? nextTime.ToString("yyyy-MM-dd HH:mm") : "-";
-        if (!alarmActive && next != null) alarmText = string.IsNullOrEmpty(next.text) ? "Alarm" : next.text;
+        if (!alarmActive && next != null) alarmText = string.IsNullOrEmpty(next.text) ? "闹钟" : next.text;
 
         if (useAllowedStatesWhitelist && !IsInAllowedState())
         {
@@ -364,7 +364,7 @@ public class AvatarBigScreenTimer : MonoBehaviour
     void EnqueueOrTrigger(string text)
     {
         if (alarmActive) { pendingEvents.Enqueue(string.IsNullOrEmpty(text) ? "Alarm" : text); return; }
-        alarmText = string.IsNullOrEmpty(text) ? "Alarm" : text;
+        alarmText = string.IsNullOrEmpty(text) ? "闹钟" : text;
         TriggerAlarmNow();
     }
 
@@ -386,7 +386,7 @@ public class AvatarBigScreenTimer : MonoBehaviour
             t.running = false;
             t.targetUnix = 0;
             SaveLoadHandler.Instance.SaveToDisk();
-            var txt = string.IsNullOrEmpty(t.text) ? "Timer" : t.text;
+            var txt = string.IsNullOrEmpty(t.text) ? "计时" : t.text;
             EnqueueOrTrigger(txt);
         }
     }
