@@ -213,6 +213,18 @@ public sealed class AvatarLocomotionController : MonoBehaviour
         _dir = _voiceDir;
         _speedScale = _voiceRun ? RunMultiplier : 1f;
         if (_remainingPixels < 1000f) _remainingPixels = 100000f;
+        MoveVoiceWindow();
+    }
+
+    bool _uniWinUnavailable;
+    bool _loggedSystemMove;
+    float _systemCarry;
+
+    void MoveVoiceWindow()
+    {
+        float delta = Mathf.Max(0f, WindowSpeed) * 100f * _speedScale * Time.unscaledDeltaTime * _voiceDir;
+        if (Mathf.Abs(delta) < 0.01f) return;
+        if (TryMoveByUniWin(delta)) return;
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         if (_hwnd == IntPtr.Zero) CacheWindowHandle();
         if (_hwnd != IntPtr.Zero)
@@ -221,17 +233,59 @@ public sealed class AvatarLocomotionController : MonoBehaviour
             return;
         }
 #endif
-        MoveByUniWindow();
+        MoveBySystemWindow(delta);
     }
 
-    void MoveByUniWindow()
+    bool TryMoveByUniWin(float deltaX)
     {
-        var uni = Kirurobo.UniWindowController.current;
-        if (uni == null || uni.shouldFitMonitor || uni.isZoomed) return;
-        float speed = Mathf.Max(0f, WindowSpeed) * 100f * _speedScale;
-        var wp = uni.windowPosition;
-        wp.x += speed * Time.unscaledDeltaTime * _voiceDir;
-        uni.windowPosition = wp;
+        if (_uniWinUnavailable) return false;
+        try
+        {
+            var uni = Kirurobo.UniWindowController.current;
+            if (uni == null) return false;
+            if (uni.shouldFitMonitor || uni.isZoomed) return true;
+            var wp = uni.windowPosition;
+            float before = wp.x;
+            wp.x += deltaX;
+            uni.windowPosition = wp;
+            if (Mathf.Abs(deltaX) >= 1f && Mathf.Abs(uni.windowPosition.x - before) < 0.5f)
+                return false;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            _uniWinUnavailable = true;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            _uniWinUnavailable = true;
+            return false;
+        }
+    }
+
+    void MoveBySystemWindow(float deltaX)
+    {
+        _systemCarry += deltaX;
+        int step = _systemCarry > 0f ? Mathf.FloorToInt(_systemCarry) : Mathf.CeilToInt(_systemCarry);
+        if (step == 0) return;
+        _systemCarry -= step;
+
+        var pos = Screen.mainWindowPosition;
+        pos.x += step;
+        var display = Screen.mainWindowDisplayInfo;
+        int minX = display.workArea.xMin;
+        int maxX = display.workArea.xMax - Screen.width;
+        if (maxX < minX) maxX = minX;
+        int minY = display.workArea.yMin;
+        int maxY = display.workArea.yMax - Screen.height;
+        if (maxY < minY) maxY = minY;
+        pos.x = Mathf.Clamp(pos.x, minX, maxX);
+        pos.y = Mathf.Clamp(pos.y, minY, maxY);
+        Screen.MoveMainWindowTo(display, pos);
+        if (_loggedSystemMove) return;
+        _loggedSystemMove = true;
+        UnityEngine.Debug.Log("[XiaozhiWalk] LibUniWinC unavailable. Moving the window with Screen.MoveMainWindowTo. x=" + pos.x);
     }
 
     int ApplyVoiceAnim()
