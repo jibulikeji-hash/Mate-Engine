@@ -989,8 +989,109 @@ namespace CustomDancePlayer
         bool IsModEnabled(string id)
         {
             if (SaveLoadHandler.Instance == null || SaveLoadHandler.Instance.data == null) return true;
-            if (SaveLoadHandler.Instance.data.modStates.TryGetValue(id, out var on)) return on;
+            var states = SaveLoadHandler.Instance.data.modStates;
+            if (states == null) return true;
+            if (states.TryGetValue(id, out var on)) return on;
             return true;
+        }
+
+        public struct DanceModInfo
+        {
+            public string id;
+            public string author;
+            public bool enabled;
+        }
+
+        public string ModsDirectoryPath => Path.Combine(Application.persistentDataPath, modsFolderName);
+
+        public void CopyAllMods(List<DanceModInfo> into)
+        {
+            if (into == null) return;
+            into.Clear();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in EnumerateModFiles())
+            {
+                string id = Path.GetFileNameWithoutExtension(path);
+                if (string.IsNullOrEmpty(id) || !seen.Add(id)) continue;
+                string author = unknownAuthorLabel;
+                if (byId.TryGetValue(id, out var known) && !string.IsNullOrWhiteSpace(known.author))
+                    author = known.author;
+                into.Add(new DanceModInfo { id = id, author = author, enabled = IsModEnabled(id) });
+            }
+        }
+
+        public void SetModEnabled(string id, bool enabled)
+        {
+            if (string.IsNullOrEmpty(id) || SaveLoadHandler.Instance == null || SaveLoadHandler.Instance.data == null) return;
+            if (SaveLoadHandler.Instance.data.modStates == null)
+                SaveLoadHandler.Instance.data.modStates = new Dictionary<string, bool>();
+            SaveLoadHandler.Instance.data.modStates[id] = enabled;
+            SaveLoadHandler.Instance.SaveToDisk();
+            RescanMods();
+        }
+
+        public bool ImportModFile(string sourcePath, out string message)
+        {
+            message = null;
+            if (string.IsNullOrEmpty(sourcePath) || !File.Exists(sourcePath))
+            {
+                message = "找不到这个文件。";
+                return false;
+            }
+            string ext = Path.GetExtension(sourcePath);
+            if (!ext.Equals(".me", StringComparison.OrdinalIgnoreCase) &&
+                !ext.Equals(".unity3d", StringComparison.OrdinalIgnoreCase))
+            {
+                message = "只能导入现有舞蹈包：.me 或 .unity3d。";
+                return false;
+            }
+
+            string dir = ModsDirectoryPath;
+            Directory.CreateDirectory(dir);
+            string dest = Path.Combine(dir, Path.GetFileName(sourcePath));
+            try
+            {
+                File.Copy(sourcePath, dest, true);
+            }
+            catch (Exception e)
+            {
+                message = "复制失败：" + e.Message;
+                return false;
+            }
+
+            string id = Path.GetFileNameWithoutExtension(dest);
+            if (SaveLoadHandler.Instance != null && SaveLoadHandler.Instance.data != null)
+            {
+                if (SaveLoadHandler.Instance.data.modStates == null)
+                    SaveLoadHandler.Instance.data.modStates = new Dictionary<string, bool>();
+                SaveLoadHandler.Instance.data.modStates[id] = true;
+                SaveLoadHandler.Instance.SaveToDisk();
+            }
+            RescanMods();
+            message = "已导入 " + id;
+            return true;
+        }
+
+        public bool PlayByTitle(string title)
+        {
+            int idx = FindIndexByTitle(title);
+            if (idx < 0) return false;
+            return PlayIndex(idx);
+        }
+
+        IEnumerable<string> EnumerateModFiles()
+        {
+            var files = new List<string>();
+            string streamDir = Path.Combine(Application.streamingAssetsPath, streamingSubfolder);
+            if (Directory.Exists(streamDir)) files.AddRange(Directory.GetFiles(streamDir, "*", SearchOption.AllDirectories));
+            string modsDir = Path.Combine(Application.persistentDataPath, modsFolderName);
+            if (Directory.Exists(modsDir)) files.AddRange(Directory.GetFiles(modsDir, "*", SearchOption.AllDirectories));
+            for (int i = 0; i < files.Count; i++)
+            {
+                string ext = Path.GetExtension(files[i]);
+                if (ext.Equals(".me", StringComparison.OrdinalIgnoreCase) || ext.Equals(".unity3d", StringComparison.OrdinalIgnoreCase))
+                    yield return files[i];
+            }
         }
 
         IEnumerator Poll()

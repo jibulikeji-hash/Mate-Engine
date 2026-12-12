@@ -179,6 +179,12 @@ public class SaveLoadHandler : MonoBehaviour
 
         public bool enableLocomotion = false;
 
+        public bool enableXiaozhi = false;
+        public string xiaozhiServerUrl = "";
+        public string xiaozhiToken = "";
+        public string xiaozhiDeviceId = "";
+        public string xiaozhiClientId = "";
+
 
         //ALARM
         [Serializable]
@@ -225,6 +231,11 @@ public class SaveLoadHandler : MonoBehaviour
             data.settingsVersion = 1;
             SaveToDisk();
         }
+        if (data.xiaozhiServerUrl == null) data.xiaozhiServerUrl = "";
+        if (data.xiaozhiToken == null) data.xiaozhiToken = "";
+        if (data.xiaozhiDeviceId == null) data.xiaozhiDeviceId = "";
+        if (data.xiaozhiClientId == null) data.xiaozhiClientId = "";
+        if (data.modStates == null) data.modStates = new Dictionary<string, bool>();
     }
 
     public static void SyncAllowedAppsToAllAvatars()

@@ -41,11 +41,12 @@ namespace SFB {
         private static extern void DialogSaveFilePanelAsync(string title, string directory, string defaultName, string extension, AsyncCallback callback);
 
         public string[] OpenFilePanel(string title, string directory, ExtensionFilter[] extensions, bool multiselect) {
-            var paths = Marshal.PtrToStringAnsi(DialogOpenFilePanel(
+            var paths = PtrToUtf8(DialogOpenFilePanel(
                 title,
                 directory,
                 GetFilterFromFileExtensionList(extensions),
                 multiselect));
+            if (string.IsNullOrEmpty(paths)) return new string[0];
             return paths.Split((char)28);
         }
 
@@ -60,10 +61,11 @@ namespace SFB {
         }
 
         public string[] OpenFolderPanel(string title, string directory, bool multiselect) {
-            var paths = Marshal.PtrToStringAnsi(DialogOpenFolderPanel(
+            var paths = PtrToUtf8(DialogOpenFolderPanel(
                 title,
                 directory,
                 multiselect));
+            if (string.IsNullOrEmpty(paths)) return new string[0];
             return paths.Split((char)28);
         }
 
@@ -77,11 +79,21 @@ namespace SFB {
         }
 
         public string SaveFilePanel(string title, string directory, string defaultName, ExtensionFilter[] extensions) {
-            return Marshal.PtrToStringAnsi(DialogSaveFilePanel(
+            return PtrToUtf8(DialogSaveFilePanel(
                 title,
                 directory,
                 defaultName,
                 GetFilterFromFileExtensionList(extensions)));
+        }
+
+        static string PtrToUtf8(IntPtr ptr) {
+            if (ptr == IntPtr.Zero) return "";
+            int len = 0;
+            while (len < 1024 * 1024 && Marshal.ReadByte(ptr, len) != 0) len++;
+            if (len == 0) return "";
+            var buf = new byte[len];
+            Marshal.Copy(ptr, buf, 0, len);
+            return System.Text.Encoding.UTF8.GetString(buf);
         }
 
         public void SaveFilePanelAsync(string title, string directory, string defaultName, ExtensionFilter[] extensions, Action<string> cb) {

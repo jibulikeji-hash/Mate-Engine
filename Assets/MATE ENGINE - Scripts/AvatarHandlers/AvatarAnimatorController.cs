@@ -47,8 +47,10 @@ public class AvatarAnimatorController : MonoBehaviour
     {
         animator ??= GetComponent<Animator>();
         Application.runInBackground = true;
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         enumerator = new MMDeviceEnumerator();
         defaultDevice = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+#endif
 
         animator.SetFloat(isFemaleParam, enableHusbandoMode ? 0f : 1f);
         animator.SetFloat(isMaleParam, enableHusbandoMode ? 1f : 0f);
@@ -68,6 +70,9 @@ public class AvatarAnimatorController : MonoBehaviour
 
     void CheckForSound()
     {
+#if !(UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+        return;
+#endif
         if (MenuActions.IsMovementBlocked() || !enableDancing)
         {
             if (isDancing) SetDancing(false);

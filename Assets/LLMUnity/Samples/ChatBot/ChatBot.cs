@@ -267,23 +267,32 @@ namespace LLMUnitySamples
                 streamAudioSource.Play();
             if (avatarAnimator != null) avatarAnimator.SetBool(isTalkingHash, true);
 
+            if (XiaozhiClient.Instance != null && XiaozhiClient.Instance.TrySendChat(
+                message,
+                (partial) => { aiBubble.SetText(partial); layoutDirty = true; },
+                () => FinishAiReply(aiBubble),
+                (err) => { aiBubble.SetText(err); layoutDirty = true; }))
+            {
+                inputBubble.SetText("");
+                return;
+            }
+
             Task chatTask = llmCharacter.Chat(
                 message,
                 (partial) => { aiBubble.SetText(partial); layoutDirty = true; },
-                () =>
-                {
-                    if (avatarAnimator != null) avatarAnimator.SetBool(isTalkingHash, false);
-
-                    aiBubble.SetText(aiBubble.GetText());
-                    layoutDirty = true;
-
-                    if (streamAudioSource != null && streamAudioSource.isPlaying)
-                        StartCoroutine(FadeOutStreamAudio());
-
-                    AllowInput();
-                }
+                () => FinishAiReply(aiBubble)
             );
             inputBubble.SetText("");
+        }
+
+        void FinishAiReply(Bubble aiBubble)
+        {
+            if (avatarAnimator != null) avatarAnimator.SetBool(isTalkingHash, false);
+            if (aiBubble != null) aiBubble.SetText(aiBubble.GetText());
+            layoutDirty = true;
+            if (streamAudioSource != null && streamAudioSource.isPlaying)
+                StartCoroutine(FadeOutStreamAudio());
+            AllowInput();
         }
 
         private IEnumerator FadeOutStreamAudio(float duration = 0.5f)

@@ -1,9 +1,13 @@
 using UnityEditor;
+using UnityEngine;
 
 public class CsprojPostprocessor : AssetPostprocessor
 {
     public static string OnGeneratedCSProject(string path, string content)
     {
+        if (Application.platform != RuntimePlatform.WindowsEditor)
+            return content;
+
         if (path.EndsWith("Assembly-CSharp.csproj"))
         {
             // Insert the reference to System.Windows.Forms

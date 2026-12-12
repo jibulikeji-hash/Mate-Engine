@@ -133,7 +133,7 @@ public class LaunchMateEngineInstances : MonoBehaviour
             return;
         }
 
-        string exePath = Path.GetFullPath(Path.Combine(Application.dataPath, $"../{executableName}"));
+        string exePath = ResolvePlayerExecutable();
         if (!File.Exists(exePath))
         {
             UnityEngine.Debug.LogError("[Launcher] Executable not found: " + exePath);
@@ -173,6 +173,22 @@ public class LaunchMateEngineInstances : MonoBehaviour
         {
             UnityEngine.Debug.LogError("[Launcher] Failed to start instance " + index + ": " + ex.Message);
         }
+    }
+
+    string ResolvePlayerExecutable()
+    {
+        string besideData = Path.GetFullPath(Path.Combine(Application.dataPath, "..", executableName));
+        if (File.Exists(besideData)) return besideData;
+
+        string product = Application.productName;
+        string macBinary = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "MacOS", product));
+        if (File.Exists(macBinary)) return macBinary;
+
+        string trimmed = Path.GetFileNameWithoutExtension(executableName);
+        string macFromName = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "MacOS", trimmed));
+        if (File.Exists(macFromName)) return macFromName;
+
+        return besideData;
     }
 
     void RefreshStatusPoll()

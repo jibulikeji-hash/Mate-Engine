@@ -48,7 +48,9 @@ public class AvatarTaskbarController : MonoBehaviour
 
     void Start()
     {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         unityHWND = Process.GetCurrentProcess().MainWindowHandle;
+#endif
         animator = avatarAnimator ?? GetComponent<Animator>();
 
         if (attachTarget != null)
@@ -58,7 +60,9 @@ public class AvatarTaskbarController : MonoBehaviour
             attachTarget.SetActive(false);
         }
 
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         UpdateTaskbarRect();
+#endif
     }
 
     public void SetAnimator(Animator newAnimator)
@@ -68,6 +72,9 @@ public class AvatarTaskbarController : MonoBehaviour
 
     void Update()
     {
+#if !(UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+        return;
+#else
         if (unityHWND == IntPtr.Zero || animator == null) return;
 
         UpdateUnityWindowPosition();
@@ -135,6 +142,7 @@ public class AvatarTaskbarController : MonoBehaviour
             attachTarget.transform.position = attachBoneTransform.position;
 
         wasAllowSpawn = allowSpawn;
+#endif
     }
 
     void UpdatePinkZone()

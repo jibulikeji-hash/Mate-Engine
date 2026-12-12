@@ -21,8 +21,10 @@ public class AllowedAppsManager : MonoBehaviour
 
     private void Start()
     {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         enumerator = new MMDeviceEnumerator();
         UpdateDefaultDevice();
+#endif
 
         addToAllowedListButton.onClick.AddListener(() =>
         {
@@ -53,6 +55,10 @@ public class AllowedAppsManager : MonoBehaviour
 
     private void RefreshRunningAppsDropdown()
     {
+#if !(UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+        if (runningAppsDropdown != null) runningAppsDropdown.ClearOptions();
+        return;
+#endif
         UpdateDefaultDevice(); // Ensure defaultDevice is fresh
 
         currentRunningAppNames = GetRunningAudioAppNames();

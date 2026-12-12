@@ -30,7 +30,8 @@ namespace Utils
         public static void Init(string appName, string tooltip, Texture2D iconTexture, List<(string, Action)> actions = null)
         {
 #if !UNITY_STANDALONE_WIN
-            throw new NotImplementedException("These features are only avaliable on Windows...");
+            Debug.Log("[TrayIcon] The menu-bar tray icon is only available on Windows.");
+            return;
 #endif
 
             if (_init)

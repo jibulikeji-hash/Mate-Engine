@@ -238,6 +238,11 @@ namespace Kirurobo
         public bool IsActive { get; private set; } = false;
 
         /// <summary>
+        /// Linux builds have no LibUniWinC native plugin. After the first failed load, skip further native calls.
+        /// </summary>
+        internal static bool NativeLibraryMissing;
+
+        /// <summary>
         /// Determines whether the attached window is always on the front
         /// </summary>
         public bool IsTopmost { get { return (IsActive && _isTopmost); } }
@@ -294,13 +299,26 @@ namespace Kirurobo
         /// </summary>
         public void Dispose()
         {
+            if (NativeLibraryMissing) return;
+
             // 最後にウィンドウ状態を戻すとそれが目についてしまうので、あえて戻さないことにしてみるためコメントアウト
             //DetachWindow();
 
             // Instead of DetachWindow()
-            LibUniWinC.UnregisterDropFilesCallback();
-            LibUniWinC.UnregisterMonitorChangedCallback();
-            LibUniWinC.UnregisterWindowStyleChangedCallback();
+            try
+            {
+                LibUniWinC.UnregisterDropFilesCallback();
+                LibUniWinC.UnregisterMonitorChangedCallback();
+                LibUniWinC.UnregisterWindowStyleChangedCallback();
+            }
+            catch (DllNotFoundException)
+            {
+                NativeLibraryMissing = true;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                NativeLibraryMissing = true;
+            }
         }
         #endregion
 
@@ -445,24 +463,40 @@ namespace Kirurobo
         /// <returns></returns>
         public bool AttachMyWindow()
         {
-#if UNITY_EDITOR_WIN
-            // 確実にゲームビューを得る方法がなさそうなので、フォーカスを与えて直後にアクティブなウィンドウを取得
-            var gameView = GetGameView();
-            if (gameView)
+            if (NativeLibraryMissing) return false;
+            try
             {
-                gameView.Focus();
-                LibUniWinC.AttachMyActiveWindow();
-            }
+#if UNITY_EDITOR_WIN
+                // 確実にゲームビューを得る方法がなさそうなので、フォーカスを与えて直後にアクティブなウィンドウを取得
+                var gameView = GetGameView();
+                if (gameView)
+                {
+                    gameView.Focus();
+                    LibUniWinC.AttachMyActiveWindow();
+                }
 #else
-            LibUniWinC.AttachMyWindow();
+                LibUniWinC.AttachMyWindow();
 #endif
-            // Add event handlers
-            LibUniWinC.RegisterDropFilesCallback(_dropFilesCallback);
-            LibUniWinC.RegisterMonitorChangedCallback(_monitorChangedCallback);
-            LibUniWinC.RegisterWindowStyleChangedCallback(_windowStyleChangedCallback);
+                // Add event handlers
+                LibUniWinC.RegisterDropFilesCallback(_dropFilesCallback);
+                LibUniWinC.RegisterMonitorChangedCallback(_monitorChangedCallback);
+                LibUniWinC.RegisterWindowStyleChangedCallback(_windowStyleChangedCallback);
 
-            IsActive = LibUniWinC.IsActive();
-            return IsActive;
+                IsActive = LibUniWinC.IsActive();
+                return IsActive;
+            }
+            catch (DllNotFoundException)
+            {
+                NativeLibraryMissing = true;
+                IsActive = false;
+                return false;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                NativeLibraryMissing = true;
+                IsActive = false;
+                return false;
+            }
         }
 
         public bool AttachWindowHandle(IntPtr hWnd)
@@ -492,6 +526,7 @@ namespace Kirurobo
         /// </summary>
         public void Update()
         {
+            if (NativeLibraryMissing || !IsActive) return;
             LibUniWinC.Update();
         }
 

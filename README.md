@@ -588,6 +588,23 @@ Mate Engine提供比Desktop Mate更流畅的动画过渡，避免了商业替代
 
 ---
 
+## 苹果电脑
+
+在 Mac 上没有现成的 `MateEngineX.exe`。用 Unity **6000.2.6f2** 自己打开工程：
+
+1. 安装与仓库 `ProjectSettings/ProjectVersion.txt` 一致的 Unity `6000.2.6f2`。
+2. Unity Hub → 从磁盘添加 → 选这个仓库文件夹。
+3. 打开后把平台切到 **macOS**（File → Build Settings → Mac，再 Switch Platform）。
+4. 打开场景 `Assets/MATE ENGINE - Scenes/Mate Engine Main.unity`，按 Play 即可在编辑器里跑。要独立程序就 Build，得到 `MateEngineX.app`，在访达里双击打开。
+5. **右键**角色会打开圆形菜单（里面有设置）。按 **M** 会直接开关设置面板 `SettingsMenuCanvas`。
+6. 在设置里导入 `.vrm`。文件选择框走 macOS 自己的对话框；角色和设置写在 `~/Library/Application Support/Shinymoon/MateEngineX`，不写进 `.app` 里面。
+
+窗口透明、置顶和拖动用的是工程里已有的 UniWindowController（带 Mac 插件）。靠在任务栏、靠在其他窗口上坐着、跟着系统声音跳舞，这几项仍只用 Windows 接口，在 Mac 上会跳过，避免一启动就去调 `user32.dll`。
+
+这次改动没有在苹果电脑上实际打出 `MateEngineX.app`。当前环境是 Linux，也没有装 Unity `6000.2.6f2`，而 macOS 播放器只能在 Mac 上的 Unity 里构建。
+
+---
+
 ## 开发者指南
 
 想贡献代码？设置很简单：

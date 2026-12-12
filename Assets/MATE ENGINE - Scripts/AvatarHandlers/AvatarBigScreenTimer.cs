@@ -217,6 +217,7 @@ public class AvatarBigScreenTimer : MonoBehaviour
     private bool lastGlobalMouseDown = false;
     private bool IsGlobalUserInput()
     {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         bool mouseDown = (GetAsyncKeyState(0x01) & 0x8000) != 0;
         bool mouseClick = mouseDown && !lastGlobalMouseDown;
         lastGlobalMouseDown = mouseDown;
@@ -231,6 +232,11 @@ public class AvatarBigScreenTimer : MonoBehaviour
             }
         }
         return mouseClick || keyPressed;
+#else
+        bool pressed = Input.anyKeyDown;
+        lastGlobalMouseDown = Input.GetMouseButton(0);
+        return pressed;
+#endif
     }
 
     public void TriggerAlarmNow()

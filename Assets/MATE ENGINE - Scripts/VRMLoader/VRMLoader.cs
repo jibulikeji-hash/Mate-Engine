@@ -108,7 +108,7 @@ public class VRMLoader : MonoBehaviour
         isLoading = true;
         var extensions = new[] { new ExtensionFilter("Model Files", "vrm", "me", "prefab") };
         string[] paths = StandaloneFileBrowser.OpenFilePanel("Select Model File", "", extensions, false);
-        if (paths.Length > 0 && !string.IsNullOrEmpty(paths[0]))
+        if (paths != null && paths.Length > 0 && !string.IsNullOrEmpty(paths[0]))
             LoadVRM(paths[0]);
 
         isLoading = false;
@@ -116,6 +116,9 @@ public class VRMLoader : MonoBehaviour
 
     public async void LoadVRM(string path)
     {
+        path = NormalizeModelPath(path);
+        if (string.IsNullOrEmpty(path)) return;
+
         if (path.EndsWith(".me", StringComparison.OrdinalIgnoreCase))
         {
             LoadAssetBundleModel(path);
@@ -504,6 +507,18 @@ public class VRMLoader : MonoBehaviour
         var rawImages = GameObject.FindObjectsByType<RawImage>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         foreach (var rawImage in rawImages)
             rawImage.texture = null;
+    }
+
+    private static string NormalizeModelPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        path = path.Trim().Trim('\0');
+        if (path.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
+        {
+            try { path = new Uri(path).LocalPath; }
+            catch { }
+        }
+        return path.Replace('\\', Path.DirectorySeparatorChar);
     }
 
     private bool IsDLCReference(string path)

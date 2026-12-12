@@ -1,0 +1,609 @@
+using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Net.WebSockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+public class XiaozhiClient : MonoBehaviour
+{
+    public static XiaozhiClient Instance { get; private set; }
+
+    public string Status { get; set; } = "未连接。还没有对任何小智服务器做过连通测试。";
+    public bool HelloReceived { get; private set; }
+    public int OpusPackets { get; private set; }
+    public int ServerSampleRate { get; private set; } = 24000;
+    public bool TtsActive { get; private set; }
+    public string LastEmotion { get; private set; } = "";
+    public bool ListenOpen => listenState == 2;
+    public readonly ConcurrentQueue<byte[]> DownlinkOpus = new ConcurrentQueue<byte[]>();
+
+    volatile bool voiceHeld;
+    int listenState;
+
+    ClientWebSocket socket;
+    CancellationTokenSource cts;
+    string sessionId;
+    string openUrl;
+    readonly ConcurrentQueue<Action> main = new ConcurrentQueue<Action>();
+    TaskCompletionSource<bool> helloWait;
+
+    Action<string> pendingPartial;
+    Action pendingDone;
+    Action<string> pendingError;
+    readonly StringBuilder reply = new StringBuilder();
+    float replyDeadline;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Boot()
+    {
+        var host = new GameObject(nameof(XiaozhiClient));
+        DontDestroyOnLoad(host);
+        host.AddComponent<XiaozhiClient>();
+    }
+
+    void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        Instance = this;
+    }
+
+    void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+        CloseSocket();
+    }
+
+    void Update()
+    {
+        while (main.TryDequeue(out var action))
+            action();
+
+        if (pendingDone != null && replyDeadline > 0f && Time.unscaledTime > replyDeadline)
+            FinishReply("等待小智回复超时。WebSocket 没有在 45 秒内返回 tts stop。");
+    }
+
+    public static bool IsEnabled()
+    {
+        var data = SaveLoadHandler.Instance != null ? SaveLoadHandler.Instance.data : null;
+        return data != null && data.enableXiaozhi;
+    }
+
+    public static void EnsureIds(SaveLoadHandler.SettingsData data)
+    {
+        if (data == null) return;
+        bool changed = false;
+        if (string.IsNullOrWhiteSpace(data.xiaozhiDeviceId))
+        {
+            data.xiaozhiDeviceId = ToDeviceId(SystemInfo.deviceUniqueIdentifier);
+            changed = true;
+        }
+        if (string.IsNullOrWhiteSpace(data.xiaozhiClientId))
+        {
+            data.xiaozhiClientId = Guid.NewGuid().ToString();
+            changed = true;
+        }
+        if (changed && SaveLoadHandler.Instance != null)
+            SaveLoadHandler.Instance.SaveToDisk();
+    }
+
+    public void BeginHelloTest()
+    {
+        var data = SaveLoadHandler.Instance != null ? SaveLoadHandler.Instance.data : null;
+        if (data == null)
+        {
+            Status = "设置还没加载，不能连接。";
+            return;
+        }
+        EnsureIds(data);
+        string url = (data.xiaozhiServerUrl ?? "").Trim();
+        if (!LooksLikeWebSocket(url, out var why))
+        {
+            Status = why;
+            HelloReceived = false;
+            return;
+        }
+        Status = "正在连接 " + url;
+        HelloReceived = false;
+        _ = ConnectHelloOnly(url, data.xiaozhiToken ?? "", data.xiaozhiDeviceId, data.xiaozhiClientId);
+    }
+
+    public bool TrySendChat(string text, Action<string> onPartial, Action onDone, Action<string> onError)
+    {
+        if (!IsEnabled()) return false;
+        var data = SaveLoadHandler.Instance.data;
+        EnsureIds(data);
+        string url = (data.xiaozhiServerUrl ?? "").Trim();
+        pendingPartial = onPartial;
+        pendingDone = onDone;
+        pendingError = onError;
+        reply.Clear();
+        replyDeadline = Time.unscaledTime + 45f;
+        if (!LooksLikeWebSocket(url, out var why))
+        {
+            FinishReply(why);
+            return true;
+        }
+        Status = "正在把这句话发给小智";
+        _ = ConnectAndSend(url, data.xiaozhiToken ?? "", data.xiaozhiDeviceId, data.xiaozhiClientId, text);
+        return true;
+    }
+
+    public void BeginHoldToTalk()
+    {
+        if (!IsEnabled())
+        {
+            Status = "先打开「用小智回答聊天」，再按住 V 说话。";
+            return;
+        }
+        if (Interlocked.CompareExchange(ref listenState, 1, 0) != 0)
+            return;
+        voiceHeld = true;
+        var data = SaveLoadHandler.Instance != null ? SaveLoadHandler.Instance.data : null;
+        if (data == null)
+        {
+            voiceHeld = false;
+            Interlocked.Exchange(ref listenState, 0);
+            Status = "设置还没加载，不能连接。";
+            return;
+        }
+        EnsureIds(data);
+        string url = (data.xiaozhiServerUrl ?? "").Trim();
+        if (!LooksLikeWebSocket(url, out var why))
+        {
+            voiceHeld = false;
+            Interlocked.Exchange(ref listenState, 0);
+            Status = why;
+            return;
+        }
+        Status = "正在连接，准备听麦克风";
+        _ = StartListening(url, data.xiaozhiToken ?? "", data.xiaozhiDeviceId, data.xiaozhiClientId);
+    }
+
+    public void EndHoldToTalk()
+    {
+        voiceHeld = false;
+        if (Interlocked.CompareExchange(ref listenState, 0, 2) == 2)
+            _ = StopListening();
+    }
+
+    public void SendOpusFrame(byte[] packet, int length)
+    {
+        if (packet == null || length <= 0 || socket == null || socket.State != WebSocketState.Open || cts == null)
+            return;
+        var copy = new byte[length];
+        Buffer.BlockCopy(packet, 0, copy, 0, length);
+        var ws = socket;
+        var token = cts.Token;
+        _ = ws.SendAsync(new ArraySegment<byte>(copy), WebSocketMessageType.Binary, true, token);
+    }
+
+    async Task StartListening(string url, string token, string deviceId, string clientId)
+    {
+        try
+        {
+            await EnsureOpen(url, token, deviceId, clientId);
+            if (!HelloReceived)
+            {
+                bool ok = await SendHelloAndWait();
+                if (!ok)
+                {
+                    voiceHeld = false;
+                    Interlocked.Exchange(ref listenState, 0);
+                    Post(() => Status = "没有收到 hello，不能发送语音。请核对地址、Device-Id、Client-Id，云端还要 Bearer 令牌。");
+                    return;
+                }
+            }
+            if (!voiceHeld)
+            {
+                Interlocked.Exchange(ref listenState, 0);
+                return;
+            }
+            await SendJson(new JObject
+            {
+                ["session_id"] = sessionId ?? "",
+                ["type"] = "listen",
+                ["state"] = "start",
+                ["mode"] = "manual"
+            });
+            if (!voiceHeld)
+            {
+                await SendJson(new JObject
+                {
+                    ["session_id"] = sessionId ?? "",
+                    ["type"] = "listen",
+                    ["state"] = "stop"
+                });
+                Interlocked.Exchange(ref listenState, 0);
+                Post(() => Status = "已松开 V，语音已发送，等待小智回话。");
+                return;
+            }
+            Interlocked.Exchange(ref listenState, 2);
+            if (!voiceHeld && Interlocked.CompareExchange(ref listenState, 0, 2) == 2)
+            {
+                await SendJson(new JObject
+                {
+                    ["session_id"] = sessionId ?? "",
+                    ["type"] = "listen",
+                    ["state"] = "stop"
+                });
+                Post(() => Status = "已松开 V，语音已发送，等待小智回话。");
+                return;
+            }
+            Post(() => Status = "正在听麦克风。松开 V 后发送。");
+        }
+        catch (Exception e)
+        {
+            voiceHeld = false;
+            Interlocked.Exchange(ref listenState, 0);
+            Post(() => Status = "语音通道失败：" + Describe(e));
+        }
+    }
+
+    async Task StopListening()
+    {
+        try
+        {
+            await SendJson(new JObject
+            {
+                ["session_id"] = sessionId ?? "",
+                ["type"] = "listen",
+                ["state"] = "stop"
+            });
+            Post(() => Status = "语音已发送，等待小智回话。");
+        }
+        catch (Exception e)
+        {
+            Post(() => Status = "停止录音失败：" + Describe(e));
+        }
+    }
+
+    async Task ConnectHelloOnly(string url, string token, string deviceId, string clientId)
+    {
+        try
+        {
+            await EnsureOpen(url, token, deviceId, clientId);
+            bool ok = await SendHelloAndWait();
+            Post(() =>
+            {
+                if (ok)
+                    Status = "收到 hello。session_id=" + (sessionId ?? "(空)") + "。按住 V 可以把麦克风语音发给小智，回话会播放并驱动口型。";
+                else if (string.IsNullOrEmpty(Status) || Status.StartsWith("正在连接", StringComparison.Ordinal))
+                    Status = "WebSocket 已打开，但 8 秒内没有收到 type=hello。请核对地址、Protocol-Version、Device-Id、Client-Id，云端还要 Bearer 令牌。";
+            });
+        }
+        catch (Exception e)
+        {
+            Post(() =>
+            {
+                HelloReceived = false;
+                Status = "连接失败：" + Describe(e);
+            });
+        }
+    }
+
+    async Task ConnectAndSend(string url, string token, string deviceId, string clientId, string userText)
+    {
+        try
+        {
+            await EnsureOpen(url, token, deviceId, clientId);
+            if (!HelloReceived)
+            {
+                bool ok = await SendHelloAndWait();
+                if (!ok)
+                {
+                    Post(() => FinishReply(Status));
+                    return;
+                }
+            }
+
+            var listen = new JObject
+            {
+                ["session_id"] = sessionId ?? "",
+                ["type"] = "listen",
+                ["state"] = "detect",
+                ["text"] = userText ?? ""
+            };
+            await SendJson(listen);
+            Post(() => Status = "文字已发送（listen state=detect）。等待服务器的 tts/llm 文本。");
+        }
+        catch (Exception e)
+        {
+            Post(() => FinishReply("发送失败：" + Describe(e)));
+        }
+    }
+
+    async Task EnsureOpen(string url, string token, string deviceId, string clientId)
+    {
+        if (socket != null && socket.State == WebSocketState.Open && string.Equals(openUrl, url, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        CloseSocket();
+        cts = new CancellationTokenSource();
+        socket = new ClientWebSocket();
+        socket.Options.SetRequestHeader("Protocol-Version", "1");
+        socket.Options.SetRequestHeader("Device-Id", deviceId ?? "");
+        socket.Options.SetRequestHeader("Client-Id", clientId ?? "");
+        if (!string.IsNullOrWhiteSpace(token))
+            socket.Options.SetRequestHeader("Authorization", "Bearer " + token.Trim());
+
+        HelloReceived = false;
+        sessionId = null;
+        OpusPackets = 0;
+        ServerSampleRate = 24000;
+        TtsActive = false;
+        LastEmotion = "";
+        while (DownlinkOpus.TryDequeue(out _)) { }
+        openUrl = url;
+        var ws = socket;
+        var tokenSource = cts;
+        await ws.ConnectAsync(new Uri(url), tokenSource.Token);
+        _ = ReceiveLoop(ws, tokenSource.Token);
+        Post(() => Status = "WebSocket 已打开，正在发送 hello");
+    }
+
+    async Task<bool> SendHelloAndWait()
+    {
+        helloWait = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hello = new JObject
+        {
+            ["type"] = "hello",
+            ["version"] = 1,
+            ["transport"] = "websocket",
+            ["audio_params"] = new JObject
+            {
+                ["format"] = "opus",
+                ["sample_rate"] = 16000,
+                ["channels"] = 1,
+                ["frame_duration"] = 60
+            }
+        };
+        await SendJson(hello);
+        var finished = await Task.WhenAny(helloWait.Task, Task.Delay(8000, cts.Token));
+        return finished == helloWait.Task && helloWait.Task.Result;
+    }
+
+    async Task SendJson(JObject payload)
+    {
+        if (socket == null || socket.State != WebSocketState.Open)
+            throw new IOException("WebSocket 未打开");
+        byte[] bytes = Encoding.UTF8.GetBytes(payload.ToString(Newtonsoft.Json.Formatting.None));
+        await socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cts.Token);
+    }
+
+    async Task ReceiveLoop(ClientWebSocket ws, CancellationToken token)
+    {
+        var buffer = new byte[16384];
+        var stream = new MemoryStream();
+        try
+        {
+            while (ws != null && ws.State == WebSocketState.Open && !token.IsCancellationRequested)
+            {
+                stream.SetLength(0);
+                WebSocketReceiveResult result;
+                do
+                {
+                    result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), token);
+                    if (result.MessageType == WebSocketMessageType.Close)
+                    {
+                        Post(() => Status = "服务器关闭了连接。");
+                        return;
+                    }
+                    stream.Write(buffer, 0, result.Count);
+                }
+                while (!result.EndOfMessage);
+
+                if (result.MessageType == WebSocketMessageType.Binary)
+                {
+                    var packet = stream.ToArray();
+                    OpusPackets++;
+                    DownlinkOpus.Enqueue(packet);
+                    if (OpusPackets == 1 || OpusPackets % 25 == 0)
+                    {
+                        int count = OpusPackets;
+                        Post(() => Status = "正在接收语音，已收到 " + count + " 个 Opus 包。");
+                    }
+                    continue;
+                }
+
+                string text = Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
+                HandleText(text);
+            }
+        }
+        catch (Exception e)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                Post(() =>
+                {
+                    Status = "接收中断：" + Describe(e);
+                    if (pendingDone != null)
+                        FinishReply(Status);
+                });
+            }
+        }
+    }
+
+    void HandleText(string text)
+    {
+        JObject msg;
+        try
+        {
+            msg = JObject.Parse(text);
+        }
+        catch
+        {
+            Post(() => Status = "服务器返回的不是 JSON：" + Trim(text, 180));
+            return;
+        }
+
+        string type = msg.Value<string>("type") ?? "";
+        if (type == "hello")
+        {
+            sessionId = msg.Value<string>("session_id");
+            HelloReceived = true;
+            var audio = msg["audio_params"] as JObject;
+            var rateToken = audio != null ? audio["sample_rate"] : null;
+            if (rateToken != null && int.TryParse(rateToken.ToString(), out int rate) && rate >= 8000 && rate <= 48000)
+                ServerSampleRate = rate;
+            helloWait?.TrySetResult(true);
+            int announced = ServerSampleRate;
+            string helloLine = "收到 hello。session_id=" + (sessionId ?? "(空)") + "，下行采样率 " + announced;
+            Debug.Log("[XiaozhiServer] " + helloLine);
+            Post(() => Status = helloLine);
+            return;
+        }
+
+        if (type == "tts")
+        {
+            string state = msg.Value<string>("state") ?? "";
+            string line = msg.Value<string>("text");
+            if (state == "start" || state == "sentence_start")
+                TtsActive = true;
+            if (state == "sentence_start" && !string.IsNullOrEmpty(line))
+            {
+                Debug.Log("[XiaozhiServer] " + line);
+                Post(() =>
+                {
+                    if (reply.Length > 0) reply.Append('\n');
+                    reply.Append(line);
+                    pendingPartial?.Invoke(reply.ToString());
+                });
+            }
+            else if (state == "stop")
+            {
+                TtsActive = false;
+                Post(() => FinishReply(null));
+            }
+            return;
+        }
+
+        if (type == "llm")
+        {
+            string line = msg.Value<string>("text");
+            string emotion = msg.Value<string>("emotion");
+            if (!string.IsNullOrEmpty(emotion))
+                LastEmotion = emotion;
+            Post(() =>
+            {
+                if (!string.IsNullOrEmpty(line))
+                {
+                    if (reply.Length > 0) reply.Append('\n');
+                    reply.Append(line);
+                    pendingPartial?.Invoke(reply.ToString());
+                }
+                if (!string.IsNullOrEmpty(emotion))
+                    Status = "小智情绪：" + emotion;
+            });
+            return;
+        }
+
+        if (type == "stt")
+            return;
+
+        Post(() => Status = "收到未处理消息 type=" + type);
+    }
+
+    void FinishReply(string error)
+    {
+        replyDeadline = 0f;
+        var done = pendingDone;
+        var fail = pendingError;
+        pendingPartial = null;
+        pendingDone = null;
+        pendingError = null;
+        if (!string.IsNullOrEmpty(error))
+        {
+            Status = error;
+            fail?.Invoke(error);
+        }
+        else if (reply.Length == 0 && OpusPackets == 0)
+        {
+            Status = "对话结束，但没有收到可显示的文本，也没有收到语音包。";
+            fail?.Invoke(Status);
+        }
+        else if (reply.Length == 0)
+        {
+            Status = "收到语音回复。";
+        }
+        done?.Invoke();
+    }
+
+    void CloseSocket()
+    {
+        try { cts?.Cancel(); } catch { }
+        try { socket?.Abort(); } catch { }
+        try { socket?.Dispose(); } catch { }
+        socket = null;
+        cts = null;
+        HelloReceived = false;
+        sessionId = null;
+        openUrl = null;
+        TtsActive = false;
+        voiceHeld = false;
+        Interlocked.Exchange(ref listenState, 0);
+        helloWait?.TrySetResult(false);
+    }
+
+    void Post(Action action)
+    {
+        if (action != null) main.Enqueue(action);
+    }
+
+    static bool LooksLikeWebSocket(string url, out string why)
+    {
+        why = null;
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            why = "缺少小智服务地址。在设置里填写 ws:// 或 wss:// 开头的地址。";
+            return false;
+        }
+        if (!url.StartsWith("ws://", StringComparison.OrdinalIgnoreCase) &&
+            !url.StartsWith("wss://", StringComparison.OrdinalIgnoreCase))
+        {
+            why = "地址要以 ws:// 或 wss:// 开头。当前填的是：" + url;
+            return false;
+        }
+        if (!Uri.TryCreate(url, UriKind.Absolute, out _))
+        {
+            why = "这个地址无法解析：" + url;
+            return false;
+        }
+        return true;
+    }
+
+    static string ToDeviceId(string seed)
+    {
+        if (string.IsNullOrEmpty(seed)) seed = Guid.NewGuid().ToString("N");
+        var hex = new StringBuilder();
+        foreach (char c in seed)
+        {
+            if (Uri.IsHexDigit(c)) hex.Append(char.ToLowerInvariant(c));
+            if (hex.Length >= 12) break;
+        }
+        while (hex.Length < 12) hex.Append('0');
+        var raw = hex.ToString(0, 12);
+        return raw.Substring(0, 2) + ":" + raw.Substring(2, 2) + ":" + raw.Substring(4, 2) + ":" +
+               raw.Substring(6, 2) + ":" + raw.Substring(8, 2) + ":" + raw.Substring(10, 2);
+    }
+
+    static string Describe(Exception e)
+    {
+        if (e == null) return "未知错误";
+        var msg = e.GetBaseException().Message;
+        return string.IsNullOrWhiteSpace(msg) ? e.GetType().Name : msg;
+    }
+
+    static string Trim(string value, int max)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length <= max) return value;
+        return value.Substring(0, max);
+    }
+}

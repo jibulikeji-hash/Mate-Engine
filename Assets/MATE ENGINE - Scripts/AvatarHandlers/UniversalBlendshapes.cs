@@ -10,6 +10,9 @@ public class UniversalBlendshapes : MonoBehaviour
     [Range(0f, 1f)] public float Blink, Blink_L, Blink_R, LookUp, LookDown, LookLeft, LookRight, Neutral;
     [Range(0f, 1f)] public float A, I, U, E, O, Joy, Angry, Sorrow, Fun;
     public float fadeSpeed = 5f, safeTimeout = 2f, minHoldTime = 0.1f;
+    public static bool TraceA;
+    bool aOpened;
+    float aPeak;
 
     private VRMBlendShapeProxy proxy0; private Vrm10Instance vrm1; private Vrm10RuntimeExpression expr1;
     private class BlendState { public float value, lastInput, lastUpdateTime, holdUntil; }
@@ -89,6 +92,7 @@ public class UniversalBlendshapes : MonoBehaviour
             }
             proxy0.SetValues(reusableList);
             proxy0.Apply();
+            NoteMouthA();
         }
         else if (expr1 != null)
         {
@@ -100,6 +104,29 @@ public class UniversalBlendshapes : MonoBehaviour
                 {
                     expr1.SetWeight(exprKey, states[key].value);
                 }
+            }
+            NoteMouthA();
+        }
+    }
+
+    void NoteMouthA()
+    {
+        if (!TraceA || !states.TryGetValue("A", out var state)) return;
+        float v = state.value;
+        if (!aOpened && v >= 0.05f)
+        {
+            aOpened = true;
+            aPeak = v;
+            Debug.Log("[XiaozhiMouth] blendA open " + v.ToString("0.000"));
+        }
+        else if (aOpened)
+        {
+            if (v > aPeak) aPeak = v;
+            if (v < 0.02f)
+            {
+                Debug.Log("[XiaozhiMouth] blendA close peak=" + aPeak.ToString("0.000"));
+                aOpened = false;
+                aPeak = 0f;
             }
         }
     }
@@ -130,6 +157,14 @@ public class UniversalBlendshapes : MonoBehaviour
     private void UpdateState(string key, float input, float now, float dt)
     {
         if (!states.TryGetValue(key, out var state)) return;
+
+        if (key == "A" && TraceA)
+        {
+            state.lastInput = input;
+            state.lastUpdateTime = now;
+            state.value = input;
+            return;
+        }
 
         bool changed = !Mathf.Approximately(input, state.lastInput);
         bool activelyDriven = !Mathf.Approximately(input, 0f);

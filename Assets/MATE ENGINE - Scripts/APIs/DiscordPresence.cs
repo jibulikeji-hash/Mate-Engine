@@ -59,12 +59,28 @@ public class DiscordPresence : MonoBehaviour
     {
         wasRPCEnabled = SaveLoadHandler.Instance?.data.enableDiscordRPC == true;
         if (wasRPCEnabled)
+            TryStartDiscord();
+    }
+
+    void TryStartDiscord()
+    {
+        try
         {
             InitGameStartTimestamp();
             client = new DiscordRpcClient(appId);
             client.Initialize();
             ResolveAnimator();
             UpdatePresence(force: true);
+            Debug.Log("[DiscordPresence] Enabled and client initialized at runtime.");
+        }
+        catch (Exception ex)
+        {
+            if (client != null)
+            {
+                try { client.Dispose(); } catch { }
+                client = null;
+            }
+            Debug.LogWarning("[DiscordPresence] Discord IPC is unavailable on this computer, so presence stays off. " + ex.Message);
         }
     }
     void Update()
@@ -76,14 +92,7 @@ public class DiscordPresence : MonoBehaviour
             wasRPCEnabled = isEnabled;
 
             if (isEnabled)
-            {
-                InitGameStartTimestamp();
-                client = new DiscordRpcClient(appId);
-                client.Initialize();
-                ResolveAnimator();
-                UpdatePresence(force: true);
-                Debug.Log("[DiscordPresence] Enabled and client initialized at runtime.");
-            }
+                TryStartDiscord();
             else
             {
                 if (client != null)

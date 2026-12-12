@@ -82,7 +82,9 @@ public class AvatarHideHandler : MonoBehaviour
         snappedSide = Side.None;
         snappedHmon = IntPtr.Zero;
         unsnapCooldownUntil = -1f;
+#if UNITY_STANDALONE_WIN
         SetTopMost(false);
+#endif
         snapCompX = 0;
         calibRemaining = 0;
     }
@@ -204,6 +206,16 @@ public class AvatarHideHandler : MonoBehaviour
 
         wasDragging = controller.isDragging;
 #endif
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct RECT { public int Left, Top, Right, Bottom; }
+
+    void SetHide(bool left, bool right)
+    {
+        if (animator == null) return;
+        animator.SetBool("HideLeft", left);
+        animator.SetBool("HideRight", right);
     }
 
 #if UNITY_STANDALONE_WIN
@@ -377,12 +389,6 @@ public class AvatarHideHandler : MonoBehaviour
             unsnapCooldownUntil = Time.unscaledTime + Mathf.Max(0f, unsnapCooldownSeconds);
     }
 
-    void SetHide(bool left, bool right)
-    {
-        animator.SetBool("HideLeft", left);
-        animator.SetBool("HideRight", right);
-    }
-
     void MoveSmooth(int curX, int curY, int targetX, int targetY)
     {
         if (!enableSmoothing || !smoothingActive)
@@ -494,9 +500,6 @@ public class AvatarHideHandler : MonoBehaviour
     }
 
     delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData);
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct RECT { public int Left, Top, Right, Bottom; }
 
     [StructLayout(LayoutKind.Sequential)]
     struct POINT { public int x; public int y; }

@@ -44,6 +44,9 @@ public class AvatarBigScreenHandler : MonoBehaviour
     private Coroutine fadeCoroutine;
     private bool isFading = false;
     private bool isInDesktopTransition = false;
+    private Vector2 macSavedWindowPos;
+    private Vector2 macSavedWindowSize;
+    private bool macSavedWindow;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT { public int left, top, right, bottom; }
@@ -88,11 +91,15 @@ public class AvatarBigScreenHandler : MonoBehaviour
             originalFOV = MainCamera.fieldOfView;
             originalOrthoSize = MainCamera.orthographicSize;
         }
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         if (unityHWND != IntPtr.Zero && GetWindowRect(unityHWND, out RECT r))
         {
             originalWindowRect = r;
             originalRectSet = true;
         }
+#else
+        RememberAppleWindow();
+#endif
         avatarAnimatorController = GetComponent<AvatarAnimatorController>();
     }
 
@@ -255,12 +262,16 @@ public class AvatarBigScreenHandler : MonoBehaviour
             if (avatarAnimator != null) avatarAnimator.SetBool("isBigScreen", false);
             if (avatarAnimatorController != null) avatarAnimatorController.BlockDraggingOverride = false;
             if (moveCanvas != null && moveCanvasWasActive) moveCanvas.SetActive(true);
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
             if (unityHWND != IntPtr.Zero && originalRectSet)
             {
                 int w = originalWindowRect.right - originalWindowRect.left;
                 int h = originalWindowRect.bottom - originalWindowRect.top;
                 MoveWindow(unityHWND, originalWindowRect.left, originalWindowRect.top, w, h, true);
             }
+#else
+            RestoreAppleWindow();
+#endif
             if (MainCamera != null)
             {
                 MainCamera.transform.position = originalCamPos;
@@ -318,6 +329,7 @@ public class AvatarBigScreenHandler : MonoBehaviour
         camPos.y = toY;
         MainCamera.transform.position = camPos;
 
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         if (toFadeY && unityHWND != IntPtr.Zero)
         {
             if (GetWindowRect(unityHWND, out RECT windowRect))
@@ -327,6 +339,11 @@ public class AvatarBigScreenHandler : MonoBehaviour
                 MoveWindow(unityHWND, targetScreen.left, targetScreen.top, sw, sh, true);
                 originalWindowRect = windowRect; originalRectSet = true;
             }
+#else
+        if (toFadeY)
+        {
+            ExpandAppleWindow();
+#endif
         }
         if (!toFadeY && MainCamera != null)
         {
@@ -347,5 +364,32 @@ public class AvatarBigScreenHandler : MonoBehaviour
     {
         yield return StartCoroutine(FadeCameraY(false));
         yield return StartCoroutine(GlideAvatarDesktop(0.4f, false));
+    }
+
+    void RememberAppleWindow()
+    {
+        var uni = Kirurobo.UniWindowController.current;
+        if (uni == null) return;
+        macSavedWindowPos = uni.windowPosition;
+        macSavedWindowSize = uni.windowSize;
+        macSavedWindow = macSavedWindowSize.sqrMagnitude > 1f;
+    }
+
+    void ExpandAppleWindow()
+    {
+        var uni = Kirurobo.UniWindowController.current;
+        if (uni == null) return;
+        if (!macSavedWindow) RememberAppleWindow();
+        uni.windowPosition = Vector2.zero;
+        uni.windowSize = new Vector2(Display.main.systemWidth, Display.main.systemHeight);
+    }
+
+    void RestoreAppleWindow()
+    {
+        if (!macSavedWindow) return;
+        var uni = Kirurobo.UniWindowController.current;
+        if (uni == null) return;
+        uni.windowPosition = macSavedWindowPos;
+        uni.windowSize = macSavedWindowSize;
     }
 }

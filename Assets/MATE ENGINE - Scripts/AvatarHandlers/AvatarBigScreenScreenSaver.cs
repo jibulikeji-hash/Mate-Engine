@@ -185,19 +185,27 @@ public class AvatarBigScreenScreenSaver : MonoBehaviour
 
     Vector2 GetGlobalMousePosition()
     {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         POINT point;
         GetCursorPos(out point);
         return new Vector2(point.X, point.Y);
+#else
+        return Input.mousePosition;
+#endif
     }
 
     bool IsAnyKeyPressed()
     {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         for (int key = 0x08; key <= 0xFE; key++)
         {
             if ((GetAsyncKeyState(key) & 0x8000) != 0)
                 return true;
         }
         return false;
+#else
+        return Input.anyKey;
+#endif
     }
 
     bool IsInAllowedState()
@@ -214,6 +222,7 @@ public class AvatarBigScreenScreenSaver : MonoBehaviour
     private bool lastGlobalMouseDown = false;
     private bool IsGlobalUserInput()
     {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         bool mouseDown = (GetAsyncKeyState(0x01) & 0x8000) != 0;
         bool mouseClick = mouseDown && !lastGlobalMouseDown;
         lastGlobalMouseDown = mouseDown;
@@ -228,6 +237,11 @@ public class AvatarBigScreenScreenSaver : MonoBehaviour
             }
         }
         return mouseClick || keyPressed;
+#else
+        bool pressed = Input.anyKeyDown;
+        lastGlobalMouseDown = Input.GetMouseButton(0);
+        return pressed;
+#endif
     }
 
 }

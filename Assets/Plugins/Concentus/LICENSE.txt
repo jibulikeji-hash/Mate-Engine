@@ -1,0 +1,5 @@
+Concentus 1.1.7
+A pure C# port of the Opus audio codec.
+Copyright (c) Xiph.Org Foundation, Skype Limited, CSIRO, Microsoft Corp.
+https://github.com/lostromb/concentus
+https://opus-codec.org/license/

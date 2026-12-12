@@ -116,8 +116,10 @@ public class AvatarWindowHandler : MonoBehaviour
     float _guardRadiusSq;
     void Start()
     {
+#if UNITY_STANDALONE_WIN
         unityHWND = Process.GetCurrentProcess().MainWindowHandle;
         _currentPid = GetCurrentProcessId();
+#endif
         animator = GetComponent<Animator>();
         controller = GetComponent<AvatarAnimatorController>();
         if (targetCamera == null) targetCamera = Camera.main;
@@ -130,7 +132,9 @@ public class AvatarWindowHandler : MonoBehaviour
             for (int i = 0; i < pre; i++) EnsureOtherQuad(i);
             SetTargetQuadActive(false); SetOtherQuadsActive(0);
         }
+#if UNITY_STANDALONE_WIN
         SetTopMost(SaveLoadHandler.Instance != null ? SaveLoadHandler.Instance.data.isTopmost : true);
+#endif
         _nextEnumTime = 0f;
         _prevLossyScale = transform.lossyScale;
         _lastSnapTopY = int.MinValue;
@@ -882,7 +886,12 @@ public class AvatarWindowHandler : MonoBehaviour
         r.Left = p.X; r.Top = p.Y; r.Right = p.X + client.Right; r.Bottom = p.Y + client.Bottom;
         return true;
     }
-    void SetTopMost(bool en) => SetWindowPos(unityHWND, en ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    void SetTopMost(bool en)
+    {
+#if UNITY_STANDALONE_WIN
+        SetWindowPos(unityHWND, en ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+#endif
+    }
 
     bool IsWindowMaximized(IntPtr hwnd)
     {
@@ -945,7 +954,6 @@ public class AvatarWindowHandler : MonoBehaviour
         return false;
     }
 
-#if UNITY_STANDALONE_WIN
     [DllImport("kernel32.dll")] static extern uint GetCurrentProcessId();
     [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT lpwndpl);
     [StructLayout(LayoutKind.Sequential)]
@@ -991,5 +999,4 @@ public class AvatarWindowHandler : MonoBehaviour
     const uint SWP_NOMOVE = 0x0002;
     const uint SWP_NOSIZE = 0x0001;
     const uint SWP_NOACTIVATE = 0x0010;
-#endif
 }

@@ -26,8 +26,12 @@ public class AvatarGravityController : MonoBehaviour
 
     void Start()
     {
-        previousWindowPos = GetWindowPosition();
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         unityHWND = Process.GetCurrentProcess().MainWindowHandle;
+        previousWindowPos = GetWindowPosition();
+#else
+        previousWindowPos = ReadWindowPosition();
+#endif
 
         // VRM0 spring bones
         springBones.AddRange(GetComponentsInChildren<VRMSpringBone>(true));
@@ -41,7 +45,7 @@ public class AvatarGravityController : MonoBehaviour
 
     void Update()
     {
-        Vector2Int currentWindowPos = GetWindowPosition();
+        Vector2Int currentWindowPos = ReadWindowPosition();
         Vector2Int delta = currentWindowPos - previousWindowPos;
 
         if (delta != Vector2Int.zero)
@@ -88,6 +92,25 @@ public class AvatarGravityController : MonoBehaviour
     }
 
     #region Windows API
+
+    private Vector2Int ReadWindowPosition()
+    {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        return GetWindowPosition();
+#else
+        try
+        {
+            var uni = Kirurobo.UniWindowController.current;
+            if (uni == null) return previousWindowPos;
+            Vector2 p = uni.windowPosition;
+            return new Vector2Int(Mathf.RoundToInt(p.x), Mathf.RoundToInt(p.y));
+        }
+        catch (Exception)
+        {
+            return previousWindowPos;
+        }
+#endif
+    }
 
     private Vector2Int GetWindowPosition()
     {

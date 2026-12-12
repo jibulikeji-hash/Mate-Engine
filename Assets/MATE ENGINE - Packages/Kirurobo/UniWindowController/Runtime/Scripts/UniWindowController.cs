@@ -493,10 +493,13 @@ namespace Kirurobo
         // Update is called once per frame
         void Update()
         {
+            if (UniWinCore.NativeLibraryMissing) return;
+
             // 自ウィンドウ取得ができていなければ、取得
             if (_uniWinCore == null || !_uniWinCore.IsActive)
             {
                 UpdateTargetWindow();
+                if (UniWinCore.NativeLibraryMissing) return;
             } else
             {
                 _uniWinCore.Update();

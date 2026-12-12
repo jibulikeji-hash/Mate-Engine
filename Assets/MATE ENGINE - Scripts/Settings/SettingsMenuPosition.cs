@@ -49,9 +49,11 @@ public class SettingsMenuPosition : MonoBehaviour
 
     void Start()
     {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         unityHWND = Process.GetCurrentProcess().MainWindowHandle;
         enumProc = EnumProc;
         RefreshMonitors();
+#endif
         foreach (var menu in menus)
         {
             if (!menu.settingsMenu) continue;
@@ -63,6 +65,9 @@ public class SettingsMenuPosition : MonoBehaviour
 
     void Update()
     {
+#if !(UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+        return;
+#else
         if (unityHWND == IntPtr.Zero) return;
 
         monitorTimer += Time.unscaledDeltaTime;
@@ -100,6 +105,7 @@ public class SettingsMenuPosition : MonoBehaviour
                 }
             }
         }
+#endif
     }
 
     bool EnumProc(IntPtr hMonitor, IntPtr hdc, ref RECT lprc, IntPtr data)
