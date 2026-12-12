@@ -13,6 +13,8 @@ public class XiaozhiClient : MonoBehaviour
     public static XiaozhiClient Instance { get; private set; }
 
     public string Status { get; set; } = "未连接。还没有对任何小智服务器做过连通测试。";
+    public string HeardText { get; private set; } = "";
+    public string ReplyText { get; private set; } = "";
     public bool HelloReceived { get; private set; }
     public int OpusPackets { get; private set; }
     public int ServerSampleRate { get; private set; } = 24000;
@@ -125,6 +127,7 @@ public class XiaozhiClient : MonoBehaviour
         pendingDone = onDone;
         pendingError = onError;
         reply.Clear();
+        ReplyText = "";
         replyDeadline = Time.unscaledTime + 45f;
         if (!LooksLikeWebSocket(url, out var why))
         {
@@ -474,7 +477,8 @@ public class XiaozhiClient : MonoBehaviour
                 {
                     if (reply.Length > 0) reply.Append('\n');
                     reply.Append(line);
-                    pendingPartial?.Invoke(reply.ToString());
+                    ReplyText = reply.ToString();
+                    pendingPartial?.Invoke(ReplyText);
                 });
             }
             else if (state == "stop")
@@ -497,10 +501,11 @@ public class XiaozhiClient : MonoBehaviour
                 {
                     if (reply.Length > 0) reply.Append('\n');
                     reply.Append(line);
-                    pendingPartial?.Invoke(reply.ToString());
+                    ReplyText = reply.ToString();
+                    pendingPartial?.Invoke(ReplyText);
                 }
                 if (!string.IsNullOrEmpty(emotion))
-                    Status = "小智情绪：" + emotion;
+                    LastEmotion = emotion;
             });
             return;
         }
@@ -510,7 +515,13 @@ public class XiaozhiClient : MonoBehaviour
             string heard = FirstText(msg, "text", "content", "result");
             if (string.IsNullOrWhiteSpace(heard)) return;
             string line = heard.Trim();
-            Post(() => Status = XiaozhiMotion.Apply(line));
+            Post(() =>
+            {
+                HeardText = line;
+                reply.Clear();
+                ReplyText = "";
+                XiaozhiMotion.Apply(line);
+            });
             return;
         }
 

@@ -137,8 +137,8 @@ public class MateExtraSettings : MonoBehaviour
         var statusLayout = statusText.GetComponent<LayoutElement>();
         if (statusLayout != null)
         {
-            statusLayout.minHeight = 88f;
-            statusLayout.preferredHeight = 120f;
+            statusLayout.minHeight = 140f;
+            statusLayout.preferredHeight = 180f;
         }
         statusText.horizontalOverflow = HorizontalWrapMode.Wrap;
         statusText.verticalOverflow = VerticalWrapMode.Overflow;
@@ -197,10 +197,13 @@ public class MateExtraSettings : MonoBehaviour
     void RefreshStatus()
     {
         if (statusText == null) return;
-        string live = XiaozhiClient.Instance != null ? XiaozhiClient.Instance.Status : "小智组件还没启动。";
+        var client = XiaozhiClient.Instance;
+        string live = client != null ? client.Status : "小智组件还没启动。";
+        string heard = client != null && !string.IsNullOrEmpty(client.HeardText) ? client.HeardText : "（还没有识别到话）";
+        string answer = client != null && !string.IsNullOrEmpty(client.ReplyText) ? client.ReplyText : "（还没有回话）";
         var dance = FindDance();
         string folder = dance != null ? dance.ModsDirectoryPath : "(打开主场景后才能看到动作目录)";
-        statusText.text = (string.IsNullOrEmpty(notice) ? "" : notice + "\n") + "动作目录：\n" + folder + "\n\n小智：" + live;
+        statusText.text = (string.IsNullOrEmpty(notice) ? "" : notice + "\n") + "动作目录：\n" + folder + "\n\n连接：" + live + "\n识别：" + heard + "\n回话：" + answer;
     }
 
     void ImportDance()
