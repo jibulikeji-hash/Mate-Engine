@@ -37,6 +37,9 @@ public class AvatarAnimatorController : MonoBehaviour
     private bool mouseHeld;
     public bool isDragging, isDancing, isIdle;
 
+    public enum VoiceMotionLock { None, Dance, Idle, Stop }
+    public VoiceMotionLock voiceMotion;
+
     [Header("Character Mode")]
     public bool enableHusbandoMode = false;
     private static readonly int isMaleParam = Animator.StringToHash("isMale");
@@ -68,12 +71,77 @@ public class AvatarAnimatorController : MonoBehaviour
         while (true) { CheckForSound(); yield return wait; }
     }
 
+    public bool VoiceDance()
+    {
+        voiceMotion = VoiceMotionLock.Dance;
+        if (animator == null) animator = GetComponent<Animator>();
+        if (animator == null) return false;
+        if (!isDancing) StartDancing();
+        return true;
+    }
+
+    public bool VoiceIdle()
+    {
+        voiceMotion = VoiceMotionLock.Idle;
+        if (animator == null) animator = GetComponent<Animator>();
+        if (animator == null) return false;
+        SetDancing(false);
+        idleState = 0;
+        idleTimer = 0f;
+        if (idleTransitionCoroutine != null)
+        {
+            StopCoroutine(idleTransitionCoroutine);
+            idleTransitionCoroutine = null;
+        }
+        animator.SetFloat(idleIndexParam, 0f);
+        return true;
+    }
+
+    public bool VoiceStop()
+    {
+        voiceMotion = VoiceMotionLock.Stop;
+        if (animator == null) animator = GetComponent<Animator>();
+        if (animator == null) return false;
+        SetDancing(false);
+        idleTimer = 0f;
+        if (danceTransitionCoroutine != null)
+        {
+            StopCoroutine(danceTransitionCoroutine);
+            danceTransitionCoroutine = null;
+        }
+        return true;
+    }
+
+    void ApplyVoiceMotion()
+    {
+        if (animator == null || voiceMotion == VoiceMotionLock.None) return;
+        if (voiceMotion == VoiceMotionLock.Dance)
+        {
+            if (!isDancing) StartDancing();
+        }
+        else if (isDancing)
+        {
+            SetDancing(false);
+        }
+    }
+
     void CheckForSound()
     {
 #if !(UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+        if (!MenuActions.IsMovementBlocked()) ApplyVoiceMotion();
         return;
 #endif
-        if (MenuActions.IsMovementBlocked() || !enableDancing)
+        if (MenuActions.IsMovementBlocked())
+        {
+            if (isDancing) SetDancing(false);
+            return;
+        }
+        if (voiceMotion != VoiceMotionLock.None)
+        {
+            ApplyVoiceMotion();
+            return;
+        }
+        if (!enableDancing)
         {
             if (isDancing) SetDancing(false);
             return;
@@ -162,6 +230,12 @@ public class AvatarAnimatorController : MonoBehaviour
             animator.SetBool(isDraggingParam, true);
         }
         else if (!mouseHeld && isDragging) SetDragging(false);
+
+        if (!isDragging && dragLockTimer <= 0f)
+            ApplyVoiceMotion();
+
+        if (voiceMotion == VoiceMotionLock.Stop)
+            return;
 
         idleTimer += Time.deltaTime;
         if (idleTimer > IDLE_SWITCH_TIME)

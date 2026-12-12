@@ -506,7 +506,13 @@ public class XiaozhiClient : MonoBehaviour
         }
 
         if (type == "stt")
+        {
+            string heard = FirstText(msg, "text", "content", "result");
+            if (string.IsNullOrWhiteSpace(heard)) return;
+            string line = heard.Trim();
+            Post(() => Status = XiaozhiMotion.Apply(line));
             return;
+        }
 
         Post(() => Status = "收到未处理消息，类型=" + type);
     }
@@ -557,6 +563,19 @@ public class XiaozhiClient : MonoBehaviour
         if (action != null) main.Enqueue(action);
     }
 
+    static string FirstText(JObject msg, params string[] keys)
+    {
+        if (msg == null || keys == null) return null;
+        for (int i = 0; i < keys.Length; i++)
+        {
+            var token = msg[keys[i]];
+            if (token == null || token.Type == JTokenType.Null) continue;
+            string value = token.Type == JTokenType.String ? token.Value<string>() : token.ToString();
+            if (!string.IsNullOrWhiteSpace(value)) return value;
+        }
+        return null;
+    }
+
     static bool LooksLikeWebSocket(string url, out string why)
     {
         why = null;
@@ -605,5 +624,96 @@ public class XiaozhiClient : MonoBehaviour
     {
         if (string.IsNullOrEmpty(value) || value.Length <= max) return value;
         return value.Substring(0, max);
+    }
+}
+
+public static class XiaozhiMotion
+{
+    static readonly string[] StopPhrases = { "停止跳舞", "别跳了", "不要跳", "别跳", "停下", "停止", "停一下" };
+    static readonly string[] IdlePhrases = { "待机", "站好", "休息", "发呆" };
+    static readonly string[] DancePhrases = { "跳个舞", "跳舞", "舞蹈" };
+
+    public enum Kind { None, Dance, Idle, Stop }
+
+    public static Kind Match(string heard)
+    {
+        string text = Compact(heard);
+        if (text.Length == 0) return Kind.None;
+        if (Has(text, StopPhrases)) return Kind.Stop;
+        if (Has(text, IdlePhrases)) return Kind.Idle;
+        if (Has(text, DancePhrases)) return Kind.Dance;
+        return Kind.None;
+    }
+
+    public static string Apply(string heard)
+    {
+        string shown = string.IsNullOrWhiteSpace(heard) ? "" : heard.Trim();
+        Kind kind = Match(shown);
+        if (kind == Kind.None)
+            return "听到「" + shown + "」。没有对应动作。可以说：跳舞、待机、停止。";
+
+        int moved = 0;
+        var avatars = Resources.FindObjectsOfTypeAll<AvatarAnimatorController>();
+        for (int i = 0; i < avatars.Length; i++)
+        {
+            var avatar = avatars[i];
+            if (!InScene(avatar)) continue;
+            bool ok = kind == Kind.Dance ? avatar.VoiceDance() : kind == Kind.Idle ? avatar.VoiceIdle() : avatar.VoiceStop();
+            if (ok) moved++;
+        }
+
+        if (moved == 0)
+            return "听到「" + shown + "」。场景里没有找到角色，动作没有执行。";
+
+        int stoppedPacks = 0;
+        var dances = Resources.FindObjectsOfTypeAll<CustomDancePlayer.AvatarDanceHandler>();
+        for (int i = 0; i < dances.Length; i++)
+        {
+            var dance = dances[i];
+            if (!InScene(dance) || !dance.IsPlaying) continue;
+            dance.StopPlay();
+            stoppedPacks++;
+        }
+
+        if (kind == Kind.Dance)
+            return stoppedPacks > 0
+                ? "听到「" + shown + "」。角色开始跳舞，并停掉正在播放的舞蹈包。"
+                : "听到「" + shown + "」。角色开始跳舞。";
+        if (kind == Kind.Idle)
+            return stoppedPacks > 0
+                ? "听到「" + shown + "」。角色回到待机，并停掉正在播放的舞蹈包。"
+                : "听到「" + shown + "」。角色回到待机。";
+        return stoppedPacks > 0
+            ? "听到「" + shown + "」。角色已停止，并停掉正在播放的舞蹈包。"
+            : "听到「" + shown + "」。角色已停止。";
+    }
+
+    static bool Has(string text, string[] phrases)
+    {
+        for (int i = 0; i < phrases.Length; i++)
+            if (text.Contains(phrases[i])) return true;
+        return false;
+    }
+
+    static string Compact(string heard)
+    {
+        if (string.IsNullOrWhiteSpace(heard)) return "";
+        var sb = new StringBuilder();
+        foreach (char c in heard.Trim())
+        {
+            if (char.IsWhiteSpace(c)) continue;
+            if (c == '，' || c == '。' || c == '！' || c == '？' || c == ',' || c == '.' || c == '!' || c == '?' || c == '、' || c == '～' || c == '~')
+                continue;
+            sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    static bool InScene(Component component)
+    {
+        if (component == null) return false;
+        if (!component.gameObject.scene.IsValid()) return false;
+        if (component.hideFlags == HideFlags.HideInHierarchy) return false;
+        return true;
     }
 }
