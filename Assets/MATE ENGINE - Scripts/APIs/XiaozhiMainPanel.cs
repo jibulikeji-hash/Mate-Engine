@@ -3,6 +3,9 @@ using UnityEngine.UI;
 
 public class XiaozhiMainPanel : MonoBehaviour
 {
+    const float PanelWidth = 520f;
+    const float PanelHeight = 270f;
+
     Canvas canvas;
     Toggle enabledToggle;
     InputField urlField;
@@ -21,23 +24,27 @@ public class XiaozhiMainPanel : MonoBehaviour
 
     void Awake()
     {
-        var canvasGo = new GameObject("XiaozhiMainCanvas");
+        var canvasGo = new GameObject("XiaozhiBesideAvatar");
         DontDestroyOnLoad(canvasGo);
+        canvasGo.layer = 0;
         canvas = canvasGo.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceCamera;
+        canvas.renderMode = RenderMode.WorldSpace;
         canvas.overrideSorting = true;
-        canvas.sortingOrder = 200;
-        canvas.planeDistance = 1f;
-        BindCamera();
-        var scaler = canvasGo.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1536f, 1024f);
-        scaler.matchWidthOrHeight = 0.5f;
+        canvas.sortingOrder = 50;
+        var canvasRect = canvas.GetComponent<RectTransform>();
+        canvasRect.pivot = new Vector2(0.5f, 0.5f);
+        canvasRect.sizeDelta = new Vector2(PanelWidth, PanelHeight);
+        canvasRect.localScale = Vector3.one * 0.002f;
         canvasGo.AddComponent<GraphicRaycaster>();
 
         var font = LoadChineseFont();
-        var panel = CreateRect("Panel", canvasGo.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(520f, 270f));
-        panel.AddComponent<Image>().color = new Color(0.08f, 0.09f, 0.12f, 1f);
+        var panel = CreateRect("Panel", canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        var panelRect = panel.GetComponent<RectTransform>();
+        panelRect.offsetMin = Vector2.zero;
+        panelRect.offsetMax = Vector2.zero;
+        var backdrop = panel.AddComponent<Image>();
+        backdrop.color = new Color(0.08f, 0.09f, 0.12f, 1f);
+        backdrop.raycastTarget = true;
 
         var title = AddText(panel.transform, font, 18, FontStyle.Bold, TextAnchor.UpperLeft, new Vector2(12f, -8f), new Vector2(496f, 24f));
         title.text = "小智";
@@ -62,23 +69,144 @@ public class XiaozhiMainPanel : MonoBehaviour
         });
     }
 
-    void BindCamera()
-    {
-        if (canvas == null) return;
-        var cam = Camera.main;
-        if (cam == null) return;
-        canvas.worldCamera = cam;
-        canvas.planeDistance = Mathf.Clamp(cam.nearClipPlane + 0.5f, 0.2f, cam.farClipPlane - 0.1f);
-    }
-
     void Update()
     {
-        if (canvas != null && canvas.worldCamera == null)
-            BindCamera();
+        PlaceBesideAvatar();
         if (!fieldsReady)
             fieldsReady = LoadFields();
         else
             PullIfIdle();
+    }
+
+    void PlaceBesideAvatar()
+    {
+        var cam = FindSceneCamera();
+        if (cam == null || canvas == null) return;
+        if (canvas.renderMode != RenderMode.WorldSpace)
+            canvas.renderMode = RenderMode.WorldSpace;
+        canvas.worldCamera = cam;
+
+        var rect = canvas.GetComponent<RectTransform>();
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(PanelWidth, PanelHeight);
+
+        Vector3 right = cam.transform.right;
+        Vector3 up = cam.transform.up;
+        Vector3 forward = cam.transform.forward;
+        float halfH = cam.orthographic
+            ? cam.orthographicSize
+            : Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * 2.5f;
+        float halfW = halfH * Mathf.Max(0.3f, cam.aspect);
+        const float margin = 0.04f;
+
+        float ax;
+        float ay;
+        float depth;
+        float bodyHalfX;
+        float bodyHalfY;
+        if (TryAvatarBounds(out Bounds body))
+        {
+            Vector3 rel = body.center - cam.transform.position;
+            ax = Vector3.Dot(rel, right);
+            ay = Vector3.Dot(rel, up);
+            depth = Mathf.Clamp(Vector3.Dot(rel, forward) - 0.12f, cam.nearClipPlane + 0.25f, cam.farClipPlane - 0.4f);
+            bodyHalfX = Mathf.Max(0.05f, ExtentAlong(body, right));
+            bodyHalfY = Mathf.Max(0.2f, ExtentAlong(body, up));
+        }
+        else
+        {
+            ax = 0f;
+            ay = 0f;
+            depth = Mathf.Clamp(2.2f, cam.nearClipPlane + 0.25f, cam.farClipPlane - 0.4f);
+            bodyHalfX = 0.25f;
+            bodyHalfY = 0.7f;
+        }
+
+        float roomLeft = (ax - bodyHalfX - margin) - (-halfW + margin);
+        float targetH = Mathf.Clamp(bodyHalfY * 1.35f, 0.42f, halfH * 1.65f);
+        float targetW = targetH * (PanelWidth / PanelHeight);
+        float maxH = halfH * 2f - margin * 2f;
+        float maxW = halfW * 2f - margin * 2f;
+        if (targetH > maxH)
+        {
+            targetH = maxH;
+            targetW = targetH * (PanelWidth / PanelHeight);
+        }
+        if (roomLeft > 0.28f && targetW > roomLeft)
+        {
+            targetW = roomLeft;
+            targetH = targetW * (PanelHeight / PanelWidth);
+        }
+        if (targetW > maxW)
+        {
+            targetW = maxW;
+            targetH = targetW * (PanelHeight / PanelWidth);
+        }
+
+        float cx = roomLeft >= targetW
+            ? ax - bodyHalfX - margin - targetW * 0.5f
+            : -halfW + margin + targetW * 0.5f;
+        float cy = ay;
+        cx = Mathf.Clamp(cx, -halfW + margin + targetW * 0.5f, halfW - margin - targetW * 0.5f);
+        cy = Mathf.Clamp(cy, -halfH + margin + targetH * 0.5f, halfH - margin - targetH * 0.5f);
+
+        float scale = targetW / PanelWidth;
+        Vector3 world = cam.transform.position + right * cx + up * cy + forward * depth;
+        Quaternion rot = Quaternion.LookRotation(-forward, up);
+        if ((canvas.transform.position - world).sqrMagnitude < 0.0000001f
+            && Quaternion.Angle(canvas.transform.rotation, rot) < 0.05f
+            && Mathf.Abs(canvas.transform.localScale.x - scale) < 0.000001f)
+            return;
+
+        canvas.transform.SetPositionAndRotation(world, rot);
+        canvas.transform.localScale = new Vector3(scale, scale, scale);
+    }
+
+    static Camera FindSceneCamera()
+    {
+        var windows = Object.FindObjectsByType<Kirurobo.UniWindowController>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        for (int i = 0; i < windows.Length; i++)
+        {
+            var cam = windows[i].currentCamera;
+            if (cam != null && cam.isActiveAndEnabled) return cam;
+        }
+
+        var cameras = Object.FindObjectsByType<Camera>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        for (int i = 0; i < cameras.Length; i++)
+        {
+            if (cameras[i] != null && cameras[i].isActiveAndEnabled && cameras[i].name == "Main Camera")
+                return cameras[i];
+        }
+        return cameras.Length > 0 ? cameras[0] : null;
+    }
+
+    static bool TryAvatarBounds(out Bounds bounds)
+    {
+        bounds = default;
+        var model = GameObject.Find("Model");
+        if (model == null) return false;
+        var skins = model.GetComponentsInChildren<SkinnedMeshRenderer>(false);
+        bool any = false;
+        for (int i = 0; i < skins.Length; i++)
+        {
+            var skin = skins[i];
+            if (skin == null || !skin.enabled || !skin.gameObject.activeInHierarchy) continue;
+            if (skin.bounds.size.sqrMagnitude < 0.01f) continue;
+            if (!any)
+            {
+                bounds = skin.bounds;
+                any = true;
+            }
+            else bounds.Encapsulate(skin.bounds);
+        }
+        return any && bounds.size.y > 0.2f;
+    }
+
+    static float ExtentAlong(Bounds bounds, Vector3 axis)
+    {
+        axis.Normalize();
+        Vector3 extents = bounds.extents;
+        return Mathf.Abs(axis.x) * extents.x + Mathf.Abs(axis.y) * extents.y + Mathf.Abs(axis.z) * extents.z;
     }
 
     bool LoadFields()
