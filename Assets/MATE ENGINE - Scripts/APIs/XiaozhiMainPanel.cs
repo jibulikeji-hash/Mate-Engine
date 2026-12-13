@@ -9,13 +9,7 @@ public class XiaozhiMainPanel : MonoBehaviour
     InputField tokenField;
     InputField deviceField;
     InputField clientField;
-    Text statusLine;
-    Text heardLine;
-    Text replyLine;
     bool fieldsReady;
-    string shownStatus = "\0";
-    string shownHeard = "\0";
-    string shownReply = "\0";
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
@@ -42,7 +36,7 @@ public class XiaozhiMainPanel : MonoBehaviour
         canvasGo.AddComponent<GraphicRaycaster>();
 
         var font = LoadChineseFont();
-        var panel = CreateRect("Panel", canvasGo.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(520f, 400f));
+        var panel = CreateRect("Panel", canvasGo.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(520f, 270f));
         panel.AddComponent<Image>().color = new Color(0.08f, 0.09f, 0.12f, 1f);
 
         var title = AddText(panel.transform, font, 18, FontStyle.Bold, TextAnchor.UpperLeft, new Vector2(12f, -8f), new Vector2(496f, 24f));
@@ -66,10 +60,6 @@ public class XiaozhiMainPanel : MonoBehaviour
             SaveFields();
             if (XiaozhiClient.Instance != null) XiaozhiClient.Instance.BeginHelloTest();
         });
-
-        statusLine = AddText(panel.transform, font, 15, FontStyle.Normal, TextAnchor.UpperLeft, new Vector2(12f, -254f), new Vector2(496f, 32f));
-        heardLine = AddText(panel.transform, font, 15, FontStyle.Normal, TextAnchor.UpperLeft, new Vector2(12f, -288f), new Vector2(496f, 32f));
-        replyLine = AddText(panel.transform, font, 15, FontStyle.Normal, TextAnchor.UpperLeft, new Vector2(12f, -322f), new Vector2(496f, 48f));
     }
 
     void BindCamera()
@@ -89,24 +79,6 @@ public class XiaozhiMainPanel : MonoBehaviour
             fieldsReady = LoadFields();
         else
             PullIfIdle();
-
-        var client = XiaozhiClient.Instance;
-        string status;
-        if (!XiaozhiClient.IsEnabled())
-            status = "未开启。打开上面的「用小智回答聊天」。";
-        else if (client == null)
-            status = "小智还没启动。";
-        else
-            status = string.IsNullOrEmpty(client.Status) ? "未连接。" : client.Status;
-        string heard = client != null && !string.IsNullOrEmpty(client.HeardText) ? client.HeardText : "（还没有识别到话）";
-        string reply = client != null && !string.IsNullOrEmpty(client.ReplyText) ? client.ReplyText : "（还没有回话）";
-        if (status == shownStatus && heard == shownHeard && reply == shownReply) return;
-        shownStatus = status;
-        shownHeard = heard;
-        shownReply = reply;
-        if (statusLine != null) statusLine.text = "连接：" + Trim(status, 80);
-        if (heardLine != null) heardLine.text = "识别：" + Trim(heard, 80);
-        if (replyLine != null) replyLine.text = "回话：" + Trim(reply, 120);
     }
 
     bool LoadFields()
@@ -285,11 +257,5 @@ public class XiaozhiMainPanel : MonoBehaviour
         rect.anchoredPosition = anchoredPos;
         rect.sizeDelta = size;
         return go;
-    }
-
-    static string Trim(string value, int max)
-    {
-        if (string.IsNullOrEmpty(value) || value.Length <= max) return value;
-        return value.Substring(0, max);
     }
 }
