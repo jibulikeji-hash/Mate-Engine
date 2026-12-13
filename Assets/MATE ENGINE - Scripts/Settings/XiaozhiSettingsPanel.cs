@@ -9,13 +9,9 @@ public class XiaozhiSettingsPanel : MonoBehaviour
     InputField urlField;
     InputField tokenField;
     InputField deviceField;
-    InputField appsField;
+    InputField clientField;
     Toggle enabledToggle;
-    Text statusLine;
-    Text heardLine;
-    Text replyLine;
     bool placed;
-    float nextStatus;
     float nextHide;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -51,9 +47,6 @@ public class XiaozhiSettingsPanel : MonoBehaviour
         }
         if (!placed)
             placed = TryPlace();
-        if (!placed || statusLine == null || Time.unscaledTime < nextStatus) return;
-        nextStatus = Time.unscaledTime + 0.4f;
-        RefreshStatus();
     }
 
     void HideReplacedBlock()
@@ -76,39 +69,66 @@ public class XiaozhiSettingsPanel : MonoBehaviour
 
     bool TryPlace()
     {
-        Transform menu = null;
-        var transforms = Resources.FindObjectsOfTypeAll<Transform>();
-        for (int i = 0; i < transforms.Length; i++)
+        RectTransform debug = null;
+        var rects = Resources.FindObjectsOfTypeAll<RectTransform>();
+        for (int i = 0; i < rects.Length; i++)
         {
-            var t = transforms[i];
-            if (!IsScene(t.gameObject) || t.name != "Main Menu") continue;
-            if (t.parent != null && t.parent.name == "MenuPanel")
+            var t = rects[i];
+            if (!IsScene(t.gameObject) || t.name != "= DEBUG") continue;
+            debug = t;
+            break;
+        }
+        if (debug == null) return false;
+        if (debug.Find("XiaozhiConfigPanel") != null) return true;
+
+        float bottom = -debug.sizeDelta.y * debug.pivot.y;
+        float left = 0f;
+        float right = debug.sizeDelta.x;
+        bool spanned = false;
+        for (int i = 0; i < debug.childCount; i++)
+        {
+            var child = debug.GetChild(i) as RectTransform;
+            if (child == null || child.name == "XiaozhiConfigPanel") continue;
+            float childH = child.sizeDelta.y;
+            float childW = child.sizeDelta.x;
+            float childBottom = child.anchoredPosition.y - childH * child.pivot.y;
+            if (childBottom < bottom) bottom = childBottom;
+            float childLeft = child.anchoredPosition.x - childW * child.pivot.x;
+            float childRight = childLeft + childW;
+            if (!spanned)
             {
-                menu = t;
-                break;
+                left = childLeft;
+                right = childRight;
+                spanned = true;
+            }
+            else
+            {
+                if (childLeft < left) left = childLeft;
+                if (childRight > right) right = childRight;
             }
         }
-        if (menu == null) return false;
-        if (menu.Find("XiaozhiConfigPanel") != null) return true;
+
+        const float height = 248f;
+        float width = Mathf.Max(360f, right - left);
+        float centerX = spanned ? (left + right) * 0.5f : 0f;
 
         var font = LoadChineseFont();
         var panel = new GameObject("XiaozhiConfigPanel", typeof(RectTransform));
-        panel.transform.SetParent(menu, false);
+        panel.transform.SetParent(debug, false);
         var rect = panel.GetComponent<RectTransform>();
         rect.anchorMin = new Vector2(0.5f, 0.5f);
         rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = new Vector2(-20f, -4100f);
-        rect.sizeDelta = new Vector2(540f, 880f);
-        panel.AddComponent<Image>().color = new Color(0.08f, 0.09f, 0.12f, 0.94f);
+        rect.sizeDelta = new Vector2(width, height);
+        rect.anchoredPosition = new Vector2(centerX, bottom - 10f - height * 0.5f);
 
         var layoutGo = new GameObject("Layout", typeof(RectTransform));
         layoutGo.transform.SetParent(panel.transform, false);
         var layoutRect = layoutGo.GetComponent<RectTransform>();
         layoutRect.anchorMin = Vector2.zero;
         layoutRect.anchorMax = Vector2.one;
-        layoutRect.offsetMin = new Vector2(14f, 14f);
-        layoutRect.offsetMax = new Vector2(-14f, -14f);
+        layoutRect.offsetMin = new Vector2(4f, 4f);
+        layoutRect.offsetMax = new Vector2(-4f, -4f);
         var layout = layoutGo.AddComponent<VerticalLayoutGroup>();
         layout.spacing = 6f;
         layout.childControlHeight = true;
@@ -116,46 +136,25 @@ public class XiaozhiSettingsPanel : MonoBehaviour
         layout.childForceExpandHeight = false;
         layout.childForceExpandWidth = true;
 
-        var title = AddLabel(layoutGo.transform, font, "小智");
-        title.fontSize = 20;
-        title.fontStyle = FontStyle.Bold;
-        AddLabel(layoutGo.transform, font, "连上后一直听麦克风，直接说话即可。");
-        AddHint(layoutGo.transform, font, "口令：「跳舞」跳舞，「待机」或「站好」站着，「停止」停下。");
-        AddHint(layoutGo.transform, font, "「左走」或「向左」向左走，「右走」或「向右」向右走，「跑步」就跑。");
-        AddHint(layoutGo.transform, font, "「打开记事本」「打开计算器」「打开浏览器」。其他程序填在下面。");
-
         enabledToggle = CreateToggle(layoutGo.transform, font, "用小智回答聊天");
         enabledToggle.onValueChanged.AddListener(OnToggled);
-        urlField = CreateField(layoutGo.transform, font, "服务地址 ws:// 或 wss://");
-        tokenField = CreateField(layoutGo.transform, font, "令牌，没有就留空");
-        deviceField = CreateField(layoutGo.transform, font, "设备号");
-        appsField = CreateField(layoutGo.transform, font, "额外程序：名字=路径，多个用分号");
+        urlField = CreateLabeledField(layoutGo.transform, font, "语音地址", "ws:// 或 wss://");
+        tokenField = CreateLabeledField(layoutGo.transform, font, "访问令牌", "没有就留空");
+        deviceField = CreateLabeledField(layoutGo.transform, font, "设备号", "");
+        clientField = CreateLabeledField(layoutGo.transform, font, "客户端号", "");
         urlField.onEndEdit.AddListener(_ => SaveFields());
         tokenField.onEndEdit.AddListener(_ => SaveFields());
         deviceField.onEndEdit.AddListener(_ => SaveFields());
-        appsField.onEndEdit.AddListener(_ => SaveFields());
+        clientField.onEndEdit.AddListener(_ => SaveFields());
 
         var test = CreateButton(layoutGo.transform, font, "测试连接");
+        var testElement = test.GetComponent<LayoutElement>();
+        if (testElement != null) testElement.preferredWidth = 160f;
         test.onClick.AddListener(() =>
         {
             SaveFields();
             if (XiaozhiClient.Instance != null) XiaozhiClient.Instance.BeginHelloTest();
         });
-
-        statusLine = AddLabel(layoutGo.transform, font, "连接：");
-        heardLine = AddLabel(layoutGo.transform, font, "识别：");
-        replyLine = AddLabel(layoutGo.transform, font, "回话：");
-        foreach (var line in new[] { statusLine, heardLine, replyLine })
-        {
-            line.horizontalOverflow = HorizontalWrapMode.Wrap;
-            line.verticalOverflow = VerticalWrapMode.Truncate;
-            var element = line.GetComponent<LayoutElement>();
-            if (element != null)
-            {
-                element.minHeight = 36f;
-                element.preferredHeight = 48f;
-            }
-        }
 
         LoadFields();
         return true;
@@ -170,8 +169,7 @@ public class XiaozhiSettingsPanel : MonoBehaviour
         if (urlField != null) urlField.SetTextWithoutNotify(data.xiaozhiServerUrl ?? "");
         if (tokenField != null) tokenField.SetTextWithoutNotify(data.xiaozhiToken ?? "");
         if (deviceField != null) deviceField.SetTextWithoutNotify(data.xiaozhiDeviceId ?? "");
-        if (appsField != null) appsField.SetTextWithoutNotify(data.xiaozhiApps ?? "");
-        RefreshStatus();
+        if (clientField != null) clientField.SetTextWithoutNotify(data.xiaozhiClientId ?? "");
     }
 
     void OnToggled(bool on)
@@ -189,22 +187,12 @@ public class XiaozhiSettingsPanel : MonoBehaviour
         data.xiaozhiServerUrl = urlField != null ? urlField.text.Trim() : "";
         data.xiaozhiToken = tokenField != null ? tokenField.text.Trim() : "";
         data.xiaozhiDeviceId = deviceField != null ? deviceField.text.Trim() : "";
-        data.xiaozhiApps = appsField != null ? appsField.text.Trim() : "";
+        data.xiaozhiClientId = clientField != null ? clientField.text.Trim() : "";
         data.enableXiaozhi = enabledToggle != null && enabledToggle.isOn;
         XiaozhiClient.EnsureIds(data);
         SaveLoadHandler.Instance.SaveToDisk();
-        if (deviceField != null) deviceField.SetTextWithoutNotify(data.xiaozhiDeviceId ?? "");
-    }
-
-    void RefreshStatus()
-    {
-        var client = XiaozhiClient.Instance;
-        string status = client != null ? client.Status : "小智还没启动。";
-        string heard = client != null && !string.IsNullOrEmpty(client.HeardText) ? client.HeardText : "（还没有识别到话）";
-        string reply = client != null && !string.IsNullOrEmpty(client.ReplyText) ? client.ReplyText : "（还没有回话）";
-        if (statusLine != null) statusLine.text = "连接：" + status;
-        if (heardLine != null) heardLine.text = "识别：" + heard;
-        if (replyLine != null) replyLine.text = "回话：" + reply;
+        if (deviceField != null && !deviceField.isFocused) deviceField.SetTextWithoutNotify(data.xiaozhiDeviceId ?? "");
+        if (clientField != null && !clientField.isFocused) clientField.SetTextWithoutNotify(data.xiaozhiClientId ?? "");
     }
 
     static bool IsSettingsFooter(Transform footer)
@@ -257,21 +245,6 @@ public class XiaozhiSettingsPanel : MonoBehaviour
         return text;
     }
 
-    static Text AddHint(Transform parent, Font font, string value)
-    {
-        var text = AddLabel(parent, font, value);
-        text.horizontalOverflow = HorizontalWrapMode.Wrap;
-        text.verticalOverflow = VerticalWrapMode.Overflow;
-        text.alignment = TextAnchor.UpperLeft;
-        var element = text.GetComponent<LayoutElement>();
-        if (element != null)
-        {
-            element.minHeight = 40f;
-            element.preferredHeight = 44f;
-        }
-        return text;
-    }
-
     static Toggle CreateToggle(Transform parent, Font font, string label)
     {
         var go = new GameObject(label, typeof(RectTransform));
@@ -308,6 +281,33 @@ public class XiaozhiSettingsPanel : MonoBehaviour
         var textElement = text.GetComponent<LayoutElement>();
         if (textElement != null) Object.Destroy(textElement);
         return toggle;
+    }
+
+    static InputField CreateLabeledField(Transform parent, Font font, string label, string placeholder)
+    {
+        var row = new GameObject(label, typeof(RectTransform));
+        row.transform.SetParent(parent, false);
+        var element = row.AddComponent<LayoutElement>();
+        element.minHeight = 32f;
+        element.preferredHeight = 32f;
+        var caption = AddLabel(row.transform, font, label);
+        var captionRect = caption.rectTransform;
+        captionRect.anchorMin = new Vector2(0f, 0f);
+        captionRect.anchorMax = new Vector2(0f, 1f);
+        captionRect.pivot = new Vector2(0f, 0.5f);
+        captionRect.anchoredPosition = Vector2.zero;
+        captionRect.sizeDelta = new Vector2(88f, 0f);
+        var captionElement = caption.GetComponent<LayoutElement>();
+        if (captionElement != null) Object.Destroy(captionElement);
+        var field = CreateField(row.transform, font, placeholder);
+        var fieldRect = field.GetComponent<RectTransform>();
+        fieldRect.anchorMin = Vector2.zero;
+        fieldRect.anchorMax = Vector2.one;
+        fieldRect.offsetMin = new Vector2(92f, 0f);
+        fieldRect.offsetMax = Vector2.zero;
+        var fieldElement = field.GetComponent<LayoutElement>();
+        if (fieldElement != null) Object.Destroy(fieldElement);
+        return field;
     }
 
     static InputField CreateField(Transform parent, Font font, string placeholder)
