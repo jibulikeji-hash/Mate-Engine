@@ -53,9 +53,10 @@ public class MateExtraSettings : MonoBehaviour
         if (panel == null)
         {
             var general = FindNamedRect("= GENERAL");
-            var canvas = FindSettingsCanvas();
-            if (general == null || canvas == null) return;
-            Build(canvas.transform, general);
+            var debug = FindNamedRect("= DEBUG");
+            var placed = debug != null ? debug.Find("XiaozhiConfigPanel") as RectTransform : null;
+            if (general == null || debug == null || placed == null) return;
+            Build(general, debug, placed);
             return;
         }
         if (!panel.activeSelf || statusText == null || Time.unscaledTime < nextStatus) return;
@@ -63,7 +64,7 @@ public class MateExtraSettings : MonoBehaviour
         RefreshStatus();
     }
 
-    void Build(Transform parent, RectTransform general)
+    void Build(RectTransform general, RectTransform debug, RectTransform placedFields)
     {
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
@@ -71,10 +72,14 @@ public class MateExtraSettings : MonoBehaviour
         open.transform.SetAsLastSibling();
         open.onClick.AddListener(TogglePanel);
 
-        panel = CreateRect("MateExtraPanel", parent, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -56f), new Vector2(440f, 700f));
+        float bottom = placedFields.anchoredPosition.y - placedFields.sizeDelta.y * placedFields.pivot.y;
+        float width = Mathf.Max(360f, placedFields.sizeDelta.x);
+        const float height = 700f;
+        float y = bottom - 12f - height * 0.5f;
+        panel = CreateRect("MateExtraPanel", debug, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(placedFields.anchoredPosition.x, y), new Vector2(width, height));
+        panel.transform.SetAsLastSibling();
         var panelImage = panel.AddComponent<Image>();
         panelImage.color = new Color(0.08f, 0.09f, 0.12f, 0.94f);
-        panel.SetActive(false);
 
         var layoutGo = CreateRect("Layout", panel.transform, new Vector2(0f, 0f), new Vector2(1f, 1f), Vector2.zero, Vector2.zero);
         var layoutRect = layoutGo.GetComponent<RectTransform>();
