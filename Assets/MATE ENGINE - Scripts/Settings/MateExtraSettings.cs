@@ -114,8 +114,17 @@ public class MateExtraSettings : MonoBehaviour
         scrollRect.content = danceContent;
 
         AddLabel(layoutGo.transform, "小智 AI（WebSocket）。打开开关并连上后会一直听麦克风，直接说话即可。回话会出声，并让角色张嘴。");
-        AddLabel(layoutGo.transform, "语音动作：说「跳舞」开始跳舞，「待机」或「站好」回到站立，「停止」或「停下」停掉当前动作。");
-        AddLabel(layoutGo.transform, "说「左走」或「向左」向左走，「右走」或「向右」向右走，「跑步」就沿着当前方向跑；还没走过就向右跑。");
+        var danceHint = AddLabel(layoutGo.transform, "口令：「跳舞」跳舞，「待机」或「站好」站着，「停止」停下。");
+        var moveHint = AddLabel(layoutGo.transform, "「左走」或「向左」向左走，「右走」或「向右」向右走，「跑步」就跑。");
+        foreach (var hint in new[] { danceHint, moveHint })
+        {
+            var element = hint.GetComponent<LayoutElement>();
+            if (element != null)
+            {
+                element.minHeight = 36f;
+                element.preferredHeight = 44f;
+            }
+        }
         xiaozhiToggle = CreateToggle(layoutGo.transform, "用小智回答聊天");
         xiaozhiToggle.onValueChanged.AddListener(OnXiaozhiToggled);
         urlField = CreateField(layoutGo.transform, "服务地址 ws:// 或 wss://");

@@ -98,7 +98,7 @@ public class XiaozhiSettingsPanel : MonoBehaviour
         rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0.5f, 0.5f);
         rect.anchoredPosition = new Vector2(-20f, -4100f);
-        rect.sizeDelta = new Vector2(540f, 620f);
+        rect.sizeDelta = new Vector2(540f, 740f);
         panel.AddComponent<Image>().color = new Color(0.08f, 0.09f, 0.12f, 0.94f);
 
         var layoutGo = new GameObject("Layout", typeof(RectTransform));
@@ -119,6 +119,8 @@ public class XiaozhiSettingsPanel : MonoBehaviour
         title.fontSize = 20;
         title.fontStyle = FontStyle.Bold;
         AddLabel(layoutGo.transform, font, "连上后一直听麦克风，直接说话即可。");
+        AddHint(layoutGo.transform, font, "口令：「跳舞」跳舞，「待机」或「站好」站着，「停止」停下。");
+        AddHint(layoutGo.transform, font, "「左走」或「向左」向左走，「右走」或「向右」向右走，「跑步」就跑。");
 
         enabledToggle = CreateToggle(layoutGo.transform, font, "用小智回答聊天");
         enabledToggle.onValueChanged.AddListener(OnToggled);
@@ -246,6 +248,21 @@ public class XiaozhiSettingsPanel : MonoBehaviour
         text.alignment = TextAnchor.MiddleLeft;
         text.text = value;
         text.raycastTarget = false;
+        return text;
+    }
+
+    static Text AddHint(Transform parent, Font font, string value)
+    {
+        var text = AddLabel(parent, font, value);
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
+        text.alignment = TextAnchor.UpperLeft;
+        var element = text.GetComponent<LayoutElement>();
+        if (element != null)
+        {
+            element.minHeight = 40f;
+            element.preferredHeight = 44f;
+        }
         return text;
     }
 
