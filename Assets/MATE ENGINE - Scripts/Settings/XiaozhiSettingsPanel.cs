@@ -118,6 +118,7 @@ public class XiaozhiSettingsPanel : MonoBehaviour
         var title = AddLabel(layoutGo.transform, font, "小智");
         title.fontSize = 20;
         title.fontStyle = FontStyle.Bold;
+        AddLabel(layoutGo.transform, font, "连上后一直听麦克风，直接说话即可。");
 
         enabledToggle = CreateToggle(layoutGo.transform, font, "用小智回答聊天");
         enabledToggle.onValueChanged.AddListener(OnToggled);

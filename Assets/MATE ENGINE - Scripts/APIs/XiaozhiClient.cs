@@ -21,10 +21,13 @@ public class XiaozhiClient : MonoBehaviour
     public bool TtsActive { get; private set; }
     public string LastEmotion { get; private set; } = "";
     public bool ListenOpen => listenState == 2;
+    public bool AcceptMic => keepListening && uplinkOpen && listenState == 2 && !TtsActive;
     public readonly ConcurrentQueue<byte[]> DownlinkOpus = new ConcurrentQueue<byte[]>();
 
-    volatile bool voiceHeld;
+    volatile bool keepListening;
+    volatile bool uplinkOpen;
     int listenState;
+    float nextListenAttempt;
 
     ClientWebSocket socket;
     CancellationTokenSource cts;
@@ -60,7 +63,9 @@ public class XiaozhiClient : MonoBehaviour
     void OnDestroy()
     {
         if (Instance == this) Instance = null;
+        keepListening = false;
         CloseSocket();
+        Interlocked.Exchange(ref listenState, 0);
     }
 
     void Update()
@@ -70,6 +75,22 @@ public class XiaozhiClient : MonoBehaviour
 
         if (pendingDone != null && replyDeadline > 0f && Time.unscaledTime > replyDeadline)
             FinishReply("等待小智回复超时。45 秒内没有收到语音结束信号。");
+
+        PollContinuous();
+    }
+
+    void PollContinuous()
+    {
+        if (!IsEnabled())
+        {
+            if (keepListening || listenState != 0)
+                StopContinuous();
+            return;
+        }
+        if (listenState != 0 || Time.unscaledTime < nextListenAttempt)
+            return;
+        nextListenAttempt = Time.unscaledTime + 2f;
+        BeginContinuous();
     }
 
     public static bool IsEnabled()
@@ -139,20 +160,21 @@ public class XiaozhiClient : MonoBehaviour
         return true;
     }
 
-    public void BeginHoldToTalk()
+    public void BeginContinuous()
     {
         if (!IsEnabled())
         {
-            Status = "先打开「用小智回答聊天」，再按住 V 说话。";
+            Status = "先打开「用小智回答聊天」。连上后会一直听麦克风。";
             return;
         }
         if (Interlocked.CompareExchange(ref listenState, 1, 0) != 0)
             return;
-        voiceHeld = true;
+        keepListening = true;
+        uplinkOpen = false;
         var data = SaveLoadHandler.Instance != null ? SaveLoadHandler.Instance.data : null;
         if (data == null)
         {
-            voiceHeld = false;
+            keepListening = false;
             Interlocked.Exchange(ref listenState, 0);
             Status = "设置还没加载，不能连接。";
             return;
@@ -161,8 +183,9 @@ public class XiaozhiClient : MonoBehaviour
         string url = (data.xiaozhiServerUrl ?? "").Trim();
         if (!LooksLikeWebSocket(url, out var why))
         {
-            voiceHeld = false;
+            keepListening = false;
             Interlocked.Exchange(ref listenState, 0);
+            nextListenAttempt = Time.unscaledTime + 2f;
             Status = why;
             return;
         }
@@ -170,11 +193,15 @@ public class XiaozhiClient : MonoBehaviour
         _ = StartListening(url, data.xiaozhiToken ?? "", data.xiaozhiDeviceId, data.xiaozhiClientId);
     }
 
-    public void EndHoldToTalk()
+    public void StopContinuous()
     {
-        voiceHeld = false;
+        keepListening = false;
+        uplinkOpen = false;
+        nextListenAttempt = Time.unscaledTime + 2f;
         if (Interlocked.CompareExchange(ref listenState, 0, 2) == 2)
             _ = StopListening();
+        else
+            Interlocked.Exchange(ref listenState, 0);
     }
 
     public void SendOpusFrame(byte[] packet, int length)
@@ -198,69 +225,100 @@ public class XiaozhiClient : MonoBehaviour
                 bool ok = await SendHelloAndWait();
                 if (!ok)
                 {
-                    voiceHeld = false;
                     Interlocked.Exchange(ref listenState, 0);
-                    Post(() => Status = "没有收到握手回应，不能发送语音。请核对地址、设备 ID、客户端 ID，云端还要访问令牌。");
+                    uplinkOpen = false;
+                    Post(() =>
+                    {
+                        nextListenAttempt = Time.unscaledTime + 2f;
+                        Status = "没有收到握手回应，不能发送语音。请核对地址、设备 ID、客户端 ID，云端还要访问令牌。";
+                    });
                     return;
                 }
             }
-            if (!voiceHeld)
+            if (!keepListening)
             {
                 Interlocked.Exchange(ref listenState, 0);
+                uplinkOpen = false;
                 return;
             }
-            await SendJson(new JObject
-            {
-                ["session_id"] = sessionId ?? "",
-                ["type"] = "listen",
-                ["state"] = "start",
-                ["mode"] = "manual"
-            });
-            if (!voiceHeld)
-            {
-                await SendJson(new JObject
-                {
-                    ["session_id"] = sessionId ?? "",
-                    ["type"] = "listen",
-                    ["state"] = "stop"
-                });
-                Interlocked.Exchange(ref listenState, 0);
-                Post(() => Status = "已松开 V，语音已发送，等待小智回话。");
-                return;
-            }
+            await SendListenStart();
             Interlocked.Exchange(ref listenState, 2);
-            if (!voiceHeld && Interlocked.CompareExchange(ref listenState, 0, 2) == 2)
+            if (!keepListening)
             {
-                await SendJson(new JObject
-                {
-                    ["session_id"] = sessionId ?? "",
-                    ["type"] = "listen",
-                    ["state"] = "stop"
-                });
-                Post(() => Status = "已松开 V，语音已发送，等待小智回话。");
+                uplinkOpen = false;
+                Interlocked.Exchange(ref listenState, 0);
+                await SendListenStop();
                 return;
             }
-            Post(() => Status = "正在听麦克风。松开 V 后发送。");
+            uplinkOpen = true;
+            Post(() => Status = "正在听麦克风，直接说话即可。");
         }
         catch (Exception e)
         {
-            voiceHeld = false;
+            uplinkOpen = false;
             Interlocked.Exchange(ref listenState, 0);
-            Post(() => Status = "语音通道失败：" + Describe(e));
+            Post(() =>
+            {
+                nextListenAttempt = Time.unscaledTime + 2f;
+                Status = "语音通道失败：" + Describe(e);
+            });
         }
+    }
+
+    async Task ResumeListening()
+    {
+        if (!keepListening || listenState != 2)
+            return;
+        try
+        {
+            await SendListenStart();
+            if (!keepListening)
+            {
+                uplinkOpen = false;
+                return;
+            }
+            uplinkOpen = true;
+            Post(() => Status = "正在听麦克风，直接说话即可。");
+        }
+        catch (Exception e)
+        {
+            uplinkOpen = false;
+            Interlocked.Exchange(ref listenState, 0);
+            Post(() =>
+            {
+                nextListenAttempt = Time.unscaledTime + 2f;
+                Status = "继续听麦克风失败：" + Describe(e);
+            });
+        }
+    }
+
+    Task SendListenStart()
+    {
+        return SendJson(new JObject
+        {
+            ["session_id"] = sessionId ?? "",
+            ["type"] = "listen",
+            ["state"] = "start",
+            ["mode"] = "auto"
+        });
+    }
+
+    Task SendListenStop()
+    {
+        return SendJson(new JObject
+        {
+            ["session_id"] = sessionId ?? "",
+            ["type"] = "listen",
+            ["state"] = "stop"
+        });
     }
 
     async Task StopListening()
     {
         try
         {
-            await SendJson(new JObject
-            {
-                ["session_id"] = sessionId ?? "",
-                ["type"] = "listen",
-                ["state"] = "stop"
-            });
-            Post(() => Status = "语音已发送，等待小智回话。");
+            await SendListenStop();
+            Post(() => Status = "已停止听麦克风。");
         }
         catch (Exception e)
         {
@@ -277,7 +335,7 @@ public class XiaozhiClient : MonoBehaviour
             Post(() =>
             {
                 if (ok)
-                    Status = "已连上。会话号=" + (sessionId ?? "(空)") + "。按住 V 可以把麦克风语音发给小智，回话会播放并驱动口型。";
+                    Status = "已连上。会话号=" + (sessionId ?? "(空)") + "。正在听麦克风，直接说话即可。回话会播放并驱动口型。";
                 else if (string.IsNullOrEmpty(Status) || Status.StartsWith("正在连接", StringComparison.Ordinal))
                     Status = "连接已打开，但 8 秒内没有收到服务器的握手回应。请核对地址、设备 ID、客户端 ID，云端还要访问令牌。";
             });
@@ -396,7 +454,15 @@ public class XiaozhiClient : MonoBehaviour
                     result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), token);
                     if (result.MessageType == WebSocketMessageType.Close)
                     {
-                        Post(() => Status = "服务器关闭了连接。");
+                        Post(() =>
+                        {
+                            if (socket != ws) return;
+                            uplinkOpen = false;
+                            TtsActive = false;
+                            Interlocked.Exchange(ref listenState, 0);
+                            nextListenAttempt = Time.unscaledTime + 2f;
+                            Status = "服务器关闭了连接。";
+                        });
                         return;
                     }
                     stream.Write(buffer, 0, result.Count);
@@ -426,6 +492,11 @@ public class XiaozhiClient : MonoBehaviour
             {
                 Post(() =>
                 {
+                    if (socket != ws) return;
+                    uplinkOpen = false;
+                    TtsActive = false;
+                    Interlocked.Exchange(ref listenState, 0);
+                    nextListenAttempt = Time.unscaledTime + 2f;
                     Status = "接收中断：" + Describe(e);
                     if (pendingDone != null)
                         FinishReply(Status);
@@ -469,7 +540,10 @@ public class XiaozhiClient : MonoBehaviour
             string state = msg.Value<string>("state") ?? "";
             string line = msg.Value<string>("text");
             if (state == "start" || state == "sentence_start")
+            {
                 TtsActive = true;
+                uplinkOpen = false;
+            }
             if (state == "sentence_start" && !string.IsNullOrEmpty(line))
             {
                 Debug.Log("[XiaozhiServer] " + line);
@@ -484,7 +558,13 @@ public class XiaozhiClient : MonoBehaviour
             else if (state == "stop")
             {
                 TtsActive = false;
-                Post(() => FinishReply(null));
+                bool resume = keepListening;
+                Post(() =>
+                {
+                    FinishReply(null);
+                    if (resume && keepListening)
+                        _ = ResumeListening();
+                });
             }
             return;
         }
@@ -564,8 +644,12 @@ public class XiaozhiClient : MonoBehaviour
         sessionId = null;
         openUrl = null;
         TtsActive = false;
-        voiceHeld = false;
-        Interlocked.Exchange(ref listenState, 0);
+        uplinkOpen = false;
+        if (listenState == 2)
+        {
+            Interlocked.Exchange(ref listenState, 0);
+            nextListenAttempt = Time.unscaledTime + 2f;
+        }
         helloWait?.TrySetResult(false);
     }
 

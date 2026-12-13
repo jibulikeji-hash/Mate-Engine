@@ -10,7 +10,6 @@ public class XiaozhiVoice : MonoBehaviour
 {
     const int MicRate = 16000;
     const int FrameSamples = 960;
-    const KeyCode TalkKey = KeyCode.V;
 
     OpusEncoder encoder;
     OpusDecoder decoder;
@@ -27,7 +26,6 @@ public class XiaozhiVoice : MonoBehaviour
     AudioClip micClip;
     int micPos;
     bool micOn;
-    bool holding;
     readonly float[] micFrame = new float[FrameSamples];
     readonly short[] micPcm = new short[FrameSamples];
     readonly byte[] opusPacket = new byte[400];
@@ -85,45 +83,24 @@ public class XiaozhiVoice : MonoBehaviour
         var client = XiaozhiClient.Instance;
         if (client == null || !XiaozhiClient.IsEnabled())
         {
-            if (holding)
-            {
-                holding = false;
-                StopMic();
-                client?.EndHoldToTalk();
-            }
+            if (micOn) StopMic();
             ReleaseCharacter();
             return;
         }
 
-        bool want = Input.GetKey(TalkKey) && !client.TtsActive;
-        if (want && !holding)
-        {
-            holding = true;
-            client.BeginHoldToTalk();
-        }
-        if (want && client.ListenOpen)
+        if (client.TtsActive)
+            DropMicBacklog();
+        else if (client.AcceptMic)
         {
             try
             {
-                if (!PumpMic(client))
-                {
-                    holding = false;
-                    client.EndHoldToTalk();
-                }
+                PumpMic(client);
             }
             catch (Exception e)
             {
                 StopMic();
-                holding = false;
-                client.EndHoldToTalk();
                 client.Status = "读麦克风或编码失败：" + e.Message;
             }
-        }
-        if (!want && holding)
-        {
-            holding = false;
-            StopMic();
-            client.EndHoldToTalk();
         }
 
         DrainDownlink(client);
@@ -156,7 +133,9 @@ public class XiaozhiVoice : MonoBehaviour
     {
         if (Microphone.devices == null || Microphone.devices.Length == 0)
         {
-            client.Status = "没有找到麦克风，不能把语音发给小智。";
+            const string missing = "没有找到麦克风，不能把语音发给小智。";
+            if (client.Status != missing)
+                client.Status = missing;
             return false;
         }
         micDevice = Microphone.devices[0];
@@ -166,6 +145,13 @@ public class XiaozhiVoice : MonoBehaviour
         encoder.Bitrate = 24000;
         micOn = micClip != null;
         return micOn;
+    }
+
+    void DropMicBacklog()
+    {
+        if (!micOn || micClip == null || string.IsNullOrEmpty(micDevice)) return;
+        int pos = Microphone.GetPosition(micDevice);
+        if (pos >= 0) micPos = pos;
     }
 
     void StopMic()

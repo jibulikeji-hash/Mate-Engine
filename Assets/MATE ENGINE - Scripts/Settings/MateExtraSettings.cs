@@ -113,7 +113,7 @@ public class MateExtraSettings : MonoBehaviour
         scrollRect.viewport = viewport.GetComponent<RectTransform>();
         scrollRect.content = danceContent;
 
-        AddLabel(layoutGo.transform, "小智 AI（WebSocket）。打开开关后按住 V 说话，松开即发送。回话会出声，并让角色张嘴。");
+        AddLabel(layoutGo.transform, "小智 AI（WebSocket）。打开开关并连上后会一直听麦克风，直接说话即可。回话会出声，并让角色张嘴。");
         AddLabel(layoutGo.transform, "语音动作：说「跳舞」开始跳舞，「待机」或「站好」回到站立，「停止」或「停下」停掉当前动作。");
         AddLabel(layoutGo.transform, "说「左走」或「向左」向左走，「右走」或「向右」向右走，「跑步」就沿着当前方向跑；还没走过就向右跑。");
         xiaozhiToggle = CreateToggle(layoutGo.transform, "用小智回答聊天");
