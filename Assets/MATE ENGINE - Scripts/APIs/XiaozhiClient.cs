@@ -740,7 +740,7 @@ public static class XiaozhiMotion
 {
     static readonly string[] StopPhrases = { "停止跳舞", "别跳了", "不要跳", "别跳", "停下", "停止", "停一下" };
     static readonly string[] IdlePhrases = { "待机", "站好", "休息", "发呆" };
-    static readonly string[] DancePhrases = { "跳个舞", "跳舞", "舞蹈" };
+    static readonly string[] DancePhrases = { "跳一支舞", "跳一段舞", "跳支舞", "跳只舞", "跳个舞", "跳舞", "舞蹈" };
 
     public enum Kind { None, Dance, Idle, Stop, WalkLeft, WalkRight, RunLeft, RunRight, Run }
 
@@ -777,7 +777,7 @@ public static class XiaozhiMotion
         string shown = string.IsNullOrWhiteSpace(heard) ? "" : heard.Trim();
         Kind kind = Match(shown);
         if (kind == Kind.None)
-            return "听到「" + shown + "」。没有对应动作。可以说：跳舞、待机、停止、左走、右走、跑步。";
+            return "听到「" + shown + "」。没有对应动作。可以说：跳舞、跳支舞、跳个舞、待机、停止、左走、右走、跑步。";
 
         if (kind == Kind.WalkLeft || kind == Kind.WalkRight || kind == Kind.Run || kind == Kind.RunLeft || kind == Kind.RunRight)
             return ApplyLocomotion(shown, kind);
