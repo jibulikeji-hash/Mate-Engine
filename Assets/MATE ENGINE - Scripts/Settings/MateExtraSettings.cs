@@ -16,6 +16,7 @@ public class MateExtraSettings : MonoBehaviour
     InputField tokenField;
     InputField deviceField;
     InputField clientField;
+    InputField appsField;
     Toggle xiaozhiToggle;
     RectTransform danceContent;
     Font font;
@@ -116,7 +117,8 @@ public class MateExtraSettings : MonoBehaviour
         AddLabel(layoutGo.transform, "小智 AI（WebSocket）。打开开关并连上后会一直听麦克风，直接说话即可。回话会出声，并让角色张嘴。");
         var danceHint = AddLabel(layoutGo.transform, "口令：「跳舞」跳舞，「待机」或「站好」站着，「停止」停下。");
         var moveHint = AddLabel(layoutGo.transform, "「左走」或「向左」向左走，「右走」或「向右」向右走，「跑步」就跑。");
-        foreach (var hint in new[] { danceHint, moveHint })
+        var openHint = AddLabel(layoutGo.transform, "「打开记事本」「打开计算器」「打开浏览器」。其他程序填在下面。");
+        foreach (var hint in new[] { danceHint, moveHint, openHint })
         {
             var element = hint.GetComponent<LayoutElement>();
             if (element != null)
@@ -131,10 +133,12 @@ public class MateExtraSettings : MonoBehaviour
         tokenField = CreateField(layoutGo.transform, "访问令牌，没有就留空");
         deviceField = CreateField(layoutGo.transform, "设备 ID");
         clientField = CreateField(layoutGo.transform, "客户端 ID");
+        appsField = CreateField(layoutGo.transform, "额外程序：名字=路径，多个用分号");
         urlField.onEndEdit.AddListener(_ => SaveXiaozhiFields());
         tokenField.onEndEdit.AddListener(_ => SaveXiaozhiFields());
         deviceField.onEndEdit.AddListener(_ => SaveXiaozhiFields());
         clientField.onEndEdit.AddListener(_ => SaveXiaozhiFields());
+        appsField.onEndEdit.AddListener(_ => SaveXiaozhiFields());
 
         var test = CreateLayoutButton(layoutGo.transform, "测试小智连接");
         test.onClick.AddListener(() =>
@@ -177,6 +181,7 @@ public class MateExtraSettings : MonoBehaviour
         if (tokenField != null) tokenField.SetTextWithoutNotify(data.xiaozhiToken ?? "");
         if (deviceField != null) deviceField.SetTextWithoutNotify(data.xiaozhiDeviceId ?? "");
         if (clientField != null) clientField.SetTextWithoutNotify(data.xiaozhiClientId ?? "");
+        if (appsField != null) appsField.SetTextWithoutNotify(data.xiaozhiApps ?? "");
         RefreshStatus();
     }
 
@@ -196,6 +201,7 @@ public class MateExtraSettings : MonoBehaviour
         data.xiaozhiToken = tokenField != null ? tokenField.text.Trim() : "";
         data.xiaozhiDeviceId = deviceField != null ? deviceField.text.Trim() : "";
         data.xiaozhiClientId = clientField != null ? clientField.text.Trim() : "";
+        data.xiaozhiApps = appsField != null ? appsField.text.Trim() : "";
         data.enableXiaozhi = xiaozhiToggle != null && xiaozhiToggle.isOn;
         XiaozhiClient.EnsureIds(data);
         SaveLoadHandler.Instance.SaveToDisk();

@@ -9,6 +9,7 @@ public class XiaozhiSettingsPanel : MonoBehaviour
     InputField urlField;
     InputField tokenField;
     InputField deviceField;
+    InputField appsField;
     Toggle enabledToggle;
     Text statusLine;
     Text heardLine;
@@ -98,7 +99,7 @@ public class XiaozhiSettingsPanel : MonoBehaviour
         rect.anchorMax = new Vector2(0.5f, 0.5f);
         rect.pivot = new Vector2(0.5f, 0.5f);
         rect.anchoredPosition = new Vector2(-20f, -4100f);
-        rect.sizeDelta = new Vector2(540f, 740f);
+        rect.sizeDelta = new Vector2(540f, 880f);
         panel.AddComponent<Image>().color = new Color(0.08f, 0.09f, 0.12f, 0.94f);
 
         var layoutGo = new GameObject("Layout", typeof(RectTransform));
@@ -121,15 +122,18 @@ public class XiaozhiSettingsPanel : MonoBehaviour
         AddLabel(layoutGo.transform, font, "连上后一直听麦克风，直接说话即可。");
         AddHint(layoutGo.transform, font, "口令：「跳舞」跳舞，「待机」或「站好」站着，「停止」停下。");
         AddHint(layoutGo.transform, font, "「左走」或「向左」向左走，「右走」或「向右」向右走，「跑步」就跑。");
+        AddHint(layoutGo.transform, font, "「打开记事本」「打开计算器」「打开浏览器」。其他程序填在下面。");
 
         enabledToggle = CreateToggle(layoutGo.transform, font, "用小智回答聊天");
         enabledToggle.onValueChanged.AddListener(OnToggled);
         urlField = CreateField(layoutGo.transform, font, "服务地址 ws:// 或 wss://");
         tokenField = CreateField(layoutGo.transform, font, "令牌，没有就留空");
         deviceField = CreateField(layoutGo.transform, font, "设备号");
+        appsField = CreateField(layoutGo.transform, font, "额外程序：名字=路径，多个用分号");
         urlField.onEndEdit.AddListener(_ => SaveFields());
         tokenField.onEndEdit.AddListener(_ => SaveFields());
         deviceField.onEndEdit.AddListener(_ => SaveFields());
+        appsField.onEndEdit.AddListener(_ => SaveFields());
 
         var test = CreateButton(layoutGo.transform, font, "测试连接");
         test.onClick.AddListener(() =>
@@ -166,6 +170,7 @@ public class XiaozhiSettingsPanel : MonoBehaviour
         if (urlField != null) urlField.SetTextWithoutNotify(data.xiaozhiServerUrl ?? "");
         if (tokenField != null) tokenField.SetTextWithoutNotify(data.xiaozhiToken ?? "");
         if (deviceField != null) deviceField.SetTextWithoutNotify(data.xiaozhiDeviceId ?? "");
+        if (appsField != null) appsField.SetTextWithoutNotify(data.xiaozhiApps ?? "");
         RefreshStatus();
     }
 
@@ -184,6 +189,7 @@ public class XiaozhiSettingsPanel : MonoBehaviour
         data.xiaozhiServerUrl = urlField != null ? urlField.text.Trim() : "";
         data.xiaozhiToken = tokenField != null ? tokenField.text.Trim() : "";
         data.xiaozhiDeviceId = deviceField != null ? deviceField.text.Trim() : "";
+        data.xiaozhiApps = appsField != null ? appsField.text.Trim() : "";
         data.enableXiaozhi = enabledToggle != null && enabledToggle.isOn;
         XiaozhiClient.EnsureIds(data);
         SaveLoadHandler.Instance.SaveToDisk();

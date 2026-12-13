@@ -184,6 +184,7 @@ public class SaveLoadHandler : MonoBehaviour
         public string xiaozhiToken = "";
         public string xiaozhiDeviceId = "";
         public string xiaozhiClientId = "";
+        public string xiaozhiApps = "";
 
 
         //ALARM
@@ -235,6 +236,7 @@ public class SaveLoadHandler : MonoBehaviour
         if (data.xiaozhiToken == null) data.xiaozhiToken = "";
         if (data.xiaozhiDeviceId == null) data.xiaozhiDeviceId = "";
         if (data.xiaozhiClientId == null) data.xiaozhiClientId = "";
+        if (data.xiaozhiApps == null) data.xiaozhiApps = "";
         if (data.modStates == null) data.modStates = new Dictionary<string, bool>();
     }
 

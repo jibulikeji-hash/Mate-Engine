@@ -40,6 +40,7 @@ public class XiaozhiClient : MonoBehaviour
     Action pendingDone;
     Action<string> pendingError;
     readonly StringBuilder reply = new StringBuilder();
+    string appLine = "";
     float replyDeadline;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -148,6 +149,7 @@ public class XiaozhiClient : MonoBehaviour
         pendingDone = onDone;
         pendingError = onError;
         reply.Clear();
+        appLine = "";
         ReplyText = "";
         replyDeadline = Time.unscaledTime + 45f;
         if (!LooksLikeWebSocket(url, out var why))
@@ -551,8 +553,7 @@ public class XiaozhiClient : MonoBehaviour
                 {
                     if (reply.Length > 0) reply.Append('\n');
                     reply.Append(line);
-                    ReplyText = reply.ToString();
-                    pendingPartial?.Invoke(ReplyText);
+                    PublishReply();
                 });
             }
             else if (state == "stop")
@@ -581,8 +582,7 @@ public class XiaozhiClient : MonoBehaviour
                 {
                     if (reply.Length > 0) reply.Append('\n');
                     reply.Append(line);
-                    ReplyText = reply.ToString();
-                    pendingPartial?.Invoke(ReplyText);
+                    PublishReply();
                 }
                 if (!string.IsNullOrEmpty(emotion))
                     LastEmotion = emotion;
@@ -599,13 +599,27 @@ public class XiaozhiClient : MonoBehaviour
             {
                 HeardText = line;
                 reply.Clear();
-                ReplyText = "";
+                appLine = "";
+                if (XiaozhiApps.TryOpen(line, out string note))
+                    appLine = note ?? "";
                 XiaozhiMotion.Apply(line);
+                PublishReply();
             });
             return;
         }
 
         Post(() => Status = "收到未处理消息，类型=" + type);
+    }
+
+    void PublishReply()
+    {
+        if (string.IsNullOrEmpty(appLine))
+            ReplyText = reply.ToString();
+        else if (reply.Length == 0)
+            ReplyText = appLine;
+        else
+            ReplyText = appLine + "\n" + reply;
+        pendingPartial?.Invoke(ReplyText);
     }
 
     void FinishReply(string error)
