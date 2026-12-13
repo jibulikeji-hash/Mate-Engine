@@ -3,12 +3,17 @@ using UnityEngine.UI;
 
 public class XiaozhiMainPanel : MonoBehaviour
 {
+    Canvas canvas;
     Text statusLine;
     Text heardLine;
     Text replyLine;
+    Text urlLine;
+    Text deviceLine;
     string shownStatus = "\0";
     string shownHeard = "\0";
     string shownReply = "\0";
+    string shownUrl = "\0";
+    string shownDevice = "\0";
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
@@ -20,11 +25,14 @@ public class XiaozhiMainPanel : MonoBehaviour
 
     void Awake()
     {
-        var canvasGo = new GameObject("XiaozhiMainCanvas", typeof(RectTransform));
-        canvasGo.transform.SetParent(transform, false);
-        var canvas = canvasGo.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 30;
+        var canvasGo = new GameObject("XiaozhiMainCanvas");
+        DontDestroyOnLoad(canvasGo);
+        canvas = canvasGo.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceCamera;
+        canvas.overrideSorting = true;
+        canvas.sortingOrder = 200;
+        canvas.planeDistance = 1f;
+        BindCamera();
         var scaler = canvasGo.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1536f, 1024f);
@@ -32,21 +40,36 @@ public class XiaozhiMainPanel : MonoBehaviour
         canvasGo.AddComponent<GraphicRaycaster>();
 
         var font = LoadChineseFont();
-        var panel = CreateRect("Panel", canvasGo.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(420f, 168f));
+        var panel = CreateRect("Panel", canvasGo.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(480f, 250f));
         var background = panel.AddComponent<Image>();
-        background.color = new Color(0.08f, 0.09f, 0.12f, 0.88f);
+        background.color = new Color(0.08f, 0.09f, 0.12f, 1f);
 
-        var title = AddText(panel.transform, font, 18, FontStyle.Bold, TextAnchor.UpperLeft, new Vector2(12f, -8f), new Vector2(396f, 24f));
+        var title = AddText(panel.transform, font, 18, FontStyle.Bold, TextAnchor.UpperLeft, new Vector2(12f, -8f), new Vector2(456f, 24f));
         title.text = "小智";
 
-        statusLine = AddText(panel.transform, font, 15, FontStyle.Normal, TextAnchor.UpperLeft, new Vector2(12f, -34f), new Vector2(396f, 36f));
-        heardLine = AddText(panel.transform, font, 15, FontStyle.Normal, TextAnchor.UpperLeft, new Vector2(12f, -72f), new Vector2(396f, 36f));
-        replyLine = AddText(panel.transform, font, 15, FontStyle.Normal, TextAnchor.UpperLeft, new Vector2(12f, -110f), new Vector2(396f, 48f));
+        statusLine = AddText(panel.transform, font, 15, FontStyle.Normal, TextAnchor.UpperLeft, new Vector2(12f, -34f), new Vector2(456f, 32f));
+        heardLine = AddText(panel.transform, font, 15, FontStyle.Normal, TextAnchor.UpperLeft, new Vector2(12f, -68f), new Vector2(456f, 32f));
+        replyLine = AddText(panel.transform, font, 15, FontStyle.Normal, TextAnchor.UpperLeft, new Vector2(12f, -102f), new Vector2(456f, 40f));
+        urlLine = AddText(panel.transform, font, 15, FontStyle.Normal, TextAnchor.UpperLeft, new Vector2(12f, -144f), new Vector2(456f, 36f));
+        deviceLine = AddText(panel.transform, font, 15, FontStyle.Normal, TextAnchor.UpperLeft, new Vector2(12f, -182f), new Vector2(456f, 32f));
+    }
+
+    void BindCamera()
+    {
+        if (canvas == null) return;
+        var cam = Camera.main;
+        if (cam == null) return;
+        canvas.worldCamera = cam;
+        canvas.planeDistance = Mathf.Clamp(cam.nearClipPlane + 0.5f, 0.2f, cam.farClipPlane - 0.1f);
     }
 
     void Update()
     {
+        if (canvas != null && canvas.worldCamera == null)
+            BindCamera();
+
         var client = XiaozhiClient.Instance;
+        var data = SaveLoadHandler.Instance != null ? SaveLoadHandler.Instance.data : null;
         string status;
         if (!XiaozhiClient.IsEnabled())
             status = "未开启。到设置的「动作 / 小智」打开「用小智回答聊天」。";
@@ -56,13 +79,19 @@ public class XiaozhiMainPanel : MonoBehaviour
             status = string.IsNullOrEmpty(client.Status) ? "未连接。" : client.Status;
         string heard = client != null && !string.IsNullOrEmpty(client.HeardText) ? client.HeardText : "（还没有识别到话）";
         string reply = client != null && !string.IsNullOrEmpty(client.ReplyText) ? client.ReplyText : "（还没有回话）";
-        if (status == shownStatus && heard == shownHeard && reply == shownReply) return;
+        string url = data != null && !string.IsNullOrWhiteSpace(data.xiaozhiServerUrl) ? data.xiaozhiServerUrl.Trim() : "（未填写）";
+        string device = data != null && !string.IsNullOrWhiteSpace(data.xiaozhiDeviceId) ? data.xiaozhiDeviceId.Trim() : "（未填写）";
+        if (status == shownStatus && heard == shownHeard && reply == shownReply && url == shownUrl && device == shownDevice) return;
         shownStatus = status;
         shownHeard = heard;
         shownReply = reply;
+        shownUrl = url;
+        shownDevice = device;
         if (statusLine != null) statusLine.text = "连接：" + Trim(status, 80);
         if (heardLine != null) heardLine.text = "识别：" + Trim(heard, 80);
         if (replyLine != null) replyLine.text = "回话：" + Trim(reply, 120);
+        if (urlLine != null) urlLine.text = "地址：" + Trim(url, 90);
+        if (deviceLine != null) deviceLine.text = "设备：" + Trim(device, 80);
     }
 
     static Font LoadChineseFont()
