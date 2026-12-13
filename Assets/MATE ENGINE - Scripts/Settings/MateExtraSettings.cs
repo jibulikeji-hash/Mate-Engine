@@ -52,9 +52,10 @@ public class MateExtraSettings : MonoBehaviour
     {
         if (panel == null)
         {
+            var general = FindNamedRect("= GENERAL");
             var canvas = FindSettingsCanvas();
-            if (canvas == null) return;
-            Build(canvas.transform);
+            if (general == null || canvas == null) return;
+            Build(canvas.transform, general);
             return;
         }
         if (!panel.activeSelf || statusText == null || Time.unscaledTime < nextStatus) return;
@@ -62,11 +63,12 @@ public class MateExtraSettings : MonoBehaviour
         RefreshStatus();
     }
 
-    void Build(Transform parent)
+    void Build(Transform parent, RectTransform general)
     {
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-        var open = CreateButton(parent, "动作 / 小智", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -12f), new Vector2(150f, 36f));
+        var open = CreateButton(general, "动作 / 小智", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-40f, 0f), new Vector2(148f, 30f));
+        open.transform.SetAsLastSibling();
         open.onClick.AddListener(TogglePanel);
 
         panel = CreateRect("MateExtraPanel", parent, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -56f), new Vector2(440f, 700f));
@@ -318,6 +320,20 @@ public class MateExtraSettings : MonoBehaviour
             if (handler == null) continue;
             if (!handler.gameObject.scene.IsValid()) continue;
             return handler;
+        }
+        return null;
+    }
+
+    RectTransform FindNamedRect(string objectName)
+    {
+        var all = Resources.FindObjectsOfTypeAll<RectTransform>();
+        for (int i = 0; i < all.Length; i++)
+        {
+            var t = all[i];
+            if (t == null || t.name != objectName) continue;
+            if (!t.gameObject.scene.IsValid()) continue;
+            if (t.hideFlags == HideFlags.HideInHierarchy) continue;
+            return t;
         }
         return null;
     }
