@@ -31,7 +31,8 @@ public class AvatarAnimatorController : MonoBehaviour
     private MMDevice defaultDevice;
     private MMDeviceEnumerator enumerator;
     private Coroutine soundCheckCoroutine, idleTransitionCoroutine, danceTransitionCoroutine;
-    private float lastSoundCheckTime, idleTimer, danceTimer;
+    private float lastSoundCheckTime, idleTimer, danceTimer, voiceDanceRetry;
+    private bool voiceDanceArmed;
     private int idleState, danceState;
     private float dragLockTimer;
     private bool mouseHeld;
@@ -76,13 +77,31 @@ public class AvatarAnimatorController : MonoBehaviour
         voiceMotion = VoiceMotionLock.Dance;
         if (animator == null) animator = GetComponent<Animator>();
         if (animator == null) return false;
-        if (!isDancing) StartDancing();
+        HoldVoiceDance();
         return true;
+    }
+
+    public string VoiceStateLabel()
+    {
+        if (animator == null) animator = GetComponent<Animator>();
+        if (animator == null) return "state=none isDancing=false";
+        var info = animator.GetCurrentAnimatorStateInfo(0);
+        string state = info.IsName("Dance") ? "Dance"
+            : info.IsName("Idle") ? "Idle"
+            : info.IsName("Intro") ? "Intro"
+            : info.IsName("Sitting") ? "Sitting"
+            : info.IsName("WindowSit") ? "WindowSit"
+            : "other";
+        return "state=" + state
+            + " isDancing=" + isDancing
+            + " param=" + animator.GetBool(isDancingParam)
+            + " voice=" + voiceMotion;
     }
 
     public bool VoiceIdle()
     {
         voiceMotion = VoiceMotionLock.Idle;
+        voiceDanceArmed = false;
         if (animator == null) animator = GetComponent<Animator>();
         if (animator == null) return false;
         SetDancing(false);
@@ -100,6 +119,7 @@ public class AvatarAnimatorController : MonoBehaviour
     public bool VoiceStop()
     {
         voiceMotion = VoiceMotionLock.Stop;
+        voiceDanceArmed = false;
         if (animator == null) animator = GetComponent<Animator>();
         if (animator == null) return false;
         SetDancing(false);
@@ -116,12 +136,41 @@ public class AvatarAnimatorController : MonoBehaviour
     {
         if (animator == null || voiceMotion == VoiceMotionLock.None) return;
         if (voiceMotion == VoiceMotionLock.Dance)
-        {
-            if (!isDancing) StartDancing();
-        }
+            HoldVoiceDance();
         else if (isDancing)
-        {
             SetDancing(false);
+    }
+
+    void HoldVoiceDance()
+    {
+        if (animator == null || !animator.isActiveAndEnabled) return;
+        SetBoolIfPresent("isSitting", false);
+        SetBoolIfPresent("isWindowSit", false);
+        SetBoolIfPresent("isTaskbarSit", false);
+        if (!isDancing) StartDancing();
+        else animator.SetBool(isDancingParam, true);
+        if (voiceDanceArmed && Time.unscaledTime < voiceDanceRetry) return;
+        var info = animator.GetCurrentAnimatorStateInfo(0);
+        if (info.IsName("Dance") || animator.IsInTransition(0))
+        {
+            voiceDanceArmed = true;
+            return;
+        }
+        animator.CrossFadeInFixedTime("Dance", 0.15f, 0, 0f);
+        voiceDanceArmed = true;
+        voiceDanceRetry = Time.unscaledTime + 0.6f;
+    }
+
+    void SetBoolIfPresent(string name, bool value)
+    {
+        if (animator == null || !animator.isActiveAndEnabled) return;
+        foreach (var parameter in animator.parameters)
+        {
+            if (parameter.type == AnimatorControllerParameterType.Bool && parameter.name == name)
+            {
+                animator.SetBool(parameter.nameHash, value);
+                return;
+            }
         }
     }
 
@@ -133,6 +182,7 @@ public class AvatarAnimatorController : MonoBehaviour
 #endif
         if (MenuActions.IsMovementBlocked())
         {
+            if (voiceMotion == VoiceMotionLock.Dance) return;
             if (isDancing) SetDancing(false);
             return;
         }
@@ -213,6 +263,11 @@ public class AvatarAnimatorController : MonoBehaviour
         if (BlockDraggingOverride || MenuActions.IsMovementBlocked() || TutorialMenu.IsActive)
         {
             if (isDragging) SetDragging(false);
+            if (voiceMotion == VoiceMotionLock.Dance)
+            {
+                HoldVoiceDance();
+                return;
+            }
             if (isDancing) SetDancing(false);
             return;
         }

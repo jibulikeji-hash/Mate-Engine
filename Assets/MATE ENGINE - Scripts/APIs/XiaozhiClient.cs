@@ -595,20 +595,32 @@ public class XiaozhiClient : MonoBehaviour
             string heard = FirstText(msg, "text", "content", "result");
             if (string.IsNullOrWhiteSpace(heard)) return;
             string line = heard.Trim();
-            Post(() =>
-            {
-                HeardText = line;
-                reply.Clear();
-                appLine = "";
-                if (XiaozhiApps.TryOpen(line, out string note))
-                    appLine = note ?? "";
-                XiaozhiMotion.Apply(line);
-                PublishReply();
-            });
+            bool duringReply = TtsActive;
+            Post(() => AcceptHeard(line, duringReply));
             return;
         }
 
         Post(() => Status = "收到未处理消息，类型=" + type);
+    }
+
+    public void AcceptHeard(string line, bool duringReply)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return;
+        line = line.Trim();
+        if (duringReply)
+        {
+            Debug.Log("[XiaozhiServer] 回话还在播放，这段识别不改动作，也不覆盖刚才听到的话：" + line);
+            return;
+        }
+        Debug.Log("[XiaozhiServer] 识别「" + line + "」");
+        HeardText = line;
+        reply.Clear();
+        appLine = "";
+        if (XiaozhiApps.TryOpen(line, out string note))
+            appLine = note ?? "";
+        string motion = XiaozhiMotion.Apply(line);
+        Debug.Log("[XiaozhiMotion] " + motion);
+        PublishReply();
     }
 
     void PublishReply()
@@ -750,7 +762,7 @@ public static class XiaozhiMotion
         if (text.Length == 0) return Kind.None;
         if (Has(text, StopPhrases)) return Kind.Stop;
         if (Has(text, IdlePhrases)) return Kind.Idle;
-        if (Has(text, DancePhrases)) return Kind.Dance;
+        if (Has(text, DancePhrases) || JumpThenDance(text)) return Kind.Dance;
 
         bool run = text.Contains("跑");
         int leftAt = FirstIndex(text, "向左", "左走", "往左");
@@ -787,7 +799,7 @@ public static class XiaozhiMotion
         for (int i = 0; i < avatars.Length; i++)
         {
             var avatar = avatars[i];
-            if (!InScene(avatar)) continue;
+            if (!InScene(avatar) || !avatar.gameObject.activeInHierarchy) continue;
             bool ok = kind == Kind.Dance ? avatar.VoiceDance() : kind == Kind.Idle ? avatar.VoiceIdle() : avatar.VoiceStop();
             if (ok) moved++;
         }
@@ -869,6 +881,20 @@ public static class XiaozhiMotion
             if (at >= 0 && (best < 0 || at < best)) best = at;
         }
         return best;
+    }
+
+    static bool JumpThenDance(string text)
+    {
+        int from = 0;
+        while (from < text.Length)
+        {
+            int jump = text.IndexOf('跳', from);
+            if (jump < 0) return false;
+            int dance = text.IndexOf('舞', jump + 1);
+            if (dance >= 0 && dance - jump - 1 <= 3) return true;
+            from = jump + 1;
+        }
+        return false;
     }
 
     static bool Has(string text, string[] phrases)
